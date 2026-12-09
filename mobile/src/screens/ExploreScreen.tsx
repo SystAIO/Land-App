@@ -24,7 +24,6 @@ import {
   LocateFixed,
   Map as MapIcon,
   MapPin,
-  Navigation,
   RotateCcw,
   SearchX,
   X,
@@ -126,6 +125,7 @@ export function ExploreScreen({ navigation, route }: Props) {
   const [useCustomMap, setUseCustomMap] = useState(true);
   const [introActive, setIntroActive] = useState(false);
   const [introPhase, setIntroPhase] = useState<IntroPhase>("globe");
+  const [sheetCollapsed, setSheetCollapsed] = useState(false);
 
   const introStarted = useRef(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -137,6 +137,7 @@ export function ExploreScreen({ navigation, route }: Props) {
   const indiaMapOpacity = useRef(new Animated.Value(0)).current;
   const realPinsOpacity = useRef(new Animated.Value(0)).current;
   const uiOpacity = useRef(new Animated.Value(1)).current;
+  const sheetSlide = useRef(new Animated.Value(1)).current;
   const globeRotation = globeSpin.interpolate({
     inputRange: [0, 1],
     outputRange: ["0deg", "12deg"],
@@ -209,6 +210,8 @@ export function ExploreScreen({ navigation, route }: Props) {
     indiaMapOpacity.setValue(0);
     realPinsOpacity.setValue(1);
     uiOpacity.setValue(1);
+    sheetSlide.setValue(0);
+    setSheetCollapsed(false);
     mapRef.current?.animateToRegion(regionForCity(cityRef.current), 400);
     setIntroPhase("done");
     setIntroActive(false);
@@ -229,6 +232,8 @@ export function ExploreScreen({ navigation, route }: Props) {
     indiaMapOpacity.setValue(0);
     realPinsOpacity.setValue(0);
     uiOpacity.setValue(0);
+    sheetSlide.setValue(1);
+    setSheetCollapsed(false);
     mapRef.current?.setCamera(WORLD_CAMERA);
 
     Animated.parallel([
@@ -317,6 +322,12 @@ export function ExploreScreen({ navigation, route }: Props) {
         duration: 420,
         useNativeDriver: true,
       }).start();
+      Animated.timing(sheetSlide, {
+        toValue: 0,
+        duration: 450,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start();
     }, 6500);
 
     later(finishIntro, 7000);
@@ -354,6 +365,17 @@ export function ExploreScreen({ navigation, route }: Props) {
       },
       300
     );
+  };
+
+  const toggleSheet = () => {
+    const next = !sheetCollapsed;
+    setSheetCollapsed(next);
+    Animated.timing(sheetSlide, {
+      toValue: next ? 1 : 0,
+      duration: 260,
+      easing: Easing.inOut(Easing.quad),
+      useNativeDriver: true,
+    }).start();
   };
 
   const showRealPins = introPhase === "reveal" || introPhase === "done";
@@ -515,7 +537,7 @@ export function ExploreScreen({ navigation, route }: Props) {
           />
           <Animated.View style={[styles.introCaption, { opacity: globeOpacity }]}>
             <Text style={styles.introCaptionText}>EXPLORE INDIA</Text>
-            <Text style={styles.introCaptionSub}>Finding properties near you… · v7</Text>
+            <Text style={styles.introCaptionSub}>Finding properties near you… · v8</Text>
           </Animated.View>
           <Pressable
             onPress={finishIntro}
@@ -640,7 +662,10 @@ export function ExploreScreen({ navigation, route }: Props) {
       {selected ? (
         <Pressable
           onPress={() => navigation.navigate("PropertyDetail", { id: selected.id })}
-          style={styles.selectedCard}
+          style={[
+            styles.selectedCard,
+            { bottom: showRealPins && !sheetCollapsed ? 352 : spacing.lg },
+          ]}
           accessibilityRole="button"
           accessibilityLabel={`Open ${selected.title}`}
         >
@@ -686,13 +711,67 @@ export function ExploreScreen({ navigation, route }: Props) {
             </View>
           </View>
         </Pressable>
-      ) : !introActive ? (
-        <View style={styles.hintWrap} pointerEvents="none">
-          <View style={styles.hint}>
-            <Navigation size={13} color={colors.white} />
-            <Text style={styles.hintText}>Tap a price pin to preview the property</Text>
+      ) : showRealPins && visible.length > 0 ? (
+        <Animated.View
+          style={[
+            styles.sheet,
+            {
+              transform: [
+                {
+                  translateY: sheetSlide.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0, 360],
+                  }),
+                },
+              ],
+            },
+          ]}
+        >
+          <View style={styles.sheetHandle} />
+          <View style={styles.sheetHeader}>
+            <View>
+              <Text style={styles.sheetTitle}>Properties in India</Text>
+              <Text style={styles.sheetSub}>{visible.length} listed locations</Text>
+            </View>
+            <Pressable
+              onPress={toggleSheet}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={sheetCollapsed ? "Show listings" : "Hide listings"}
+            >
+              <Text style={styles.sheetToggle}>{sheetCollapsed ? "Show" : "Hide"}</Text>
+            </Pressable>
           </View>
-        </View>
+          <ScrollView style={styles.sheetList} showsVerticalScrollIndicator={false}>
+            {visible.map((property) => (
+              <Pressable
+                key={`card-${property.id}`}
+                onPress={() => navigation.navigate("PropertyDetail", { id: property.id })}
+                style={styles.sheetCard}
+                accessibilityRole="button"
+                accessibilityLabel={`Open ${property.title}`}
+              >
+                <Image source={{ uri: property.images[0] }} style={styles.sheetImage} />
+                <View style={styles.sheetBody}>
+                  <Text style={styles.sheetCardTitle} numberOfLines={1}>
+                    {property.title}
+                  </Text>
+                  <Text style={styles.sheetCardLoc} numberOfLines={1}>
+                    {property.locality}, {property.city}
+                  </Text>
+                  <View style={styles.sheetCardMeta}>
+                    <Text style={styles.sheetPrice}>
+                      {formatShortPrice(property.price)}
+                      {property.listing_type === "rent" ? "/mo" : ""}
+                    </Text>
+                    <Text style={styles.sheetType}>{propertyTypeShort(property.property_type)}</Text>
+                  </View>
+                </View>
+                <ChevronRight size={14} color={colors.faint} strokeWidth={2.4} />
+              </Pressable>
+            ))}
+          </ScrollView>
+        </Animated.View>
       ) : null}
 
       <LocationSheet
@@ -926,28 +1005,94 @@ const styles = StyleSheet.create({
     ...shadow.raised,
     width: "100%",
   },
-  hintWrap: {
+  sheet: {
     position: "absolute",
     left: 0,
     right: 0,
-    bottom: spacing.xl,
-    alignItems: "center",
-    zIndex: 4,
+    bottom: 0,
+    height: 348,
+    backgroundColor: colors.white,
+    borderTopLeftRadius: radii.xl,
+    borderTopRightRadius: radii.xl,
+    paddingHorizontal: spacing.lg,
+    paddingTop: 8,
+    zIndex: 7,
+    ...shadow.raised,
   },
-  hint: {
+  sheetHandle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.line,
+    alignSelf: "center",
+    marginBottom: 9,
+  },
+  sheetHeader: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    backgroundColor: "rgba(24,25,28,0.86)",
-    borderRadius: radii.pill,
-    paddingHorizontal: 13,
-    paddingVertical: 9,
-    ...shadow.soft,
+    justifyContent: "space-between",
+    marginBottom: 6,
   },
-  hintText: {
+  sheetTitle: {
+    fontSize: 14,
+    fontWeight: "900",
+    color: colors.ink,
+  },
+  sheetSub: {
     fontSize: 10,
-    color: colors.white,
-    fontWeight: "600",
+    color: colors.muted,
+    marginTop: 1,
+  },
+  sheetToggle: {
+    fontSize: 10.5,
+    fontWeight: "900",
+    color: colors.primary,
+  },
+  sheetList: {
+    flex: 1,
+  },
+  sheetCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.lineSoft,
+  },
+  sheetImage: {
+    width: 54,
+    height: 54,
+    borderRadius: 8,
+    backgroundColor: colors.canvasDeep,
+  },
+  sheetBody: {
+    flex: 1,
+    gap: 3,
+  },
+  sheetCardTitle: {
+    fontSize: 12,
+    fontWeight: "900",
+    color: colors.ink,
+  },
+  sheetCardLoc: {
+    fontSize: 10,
+    color: colors.muted,
+  },
+  sheetCardMeta: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  sheetPrice: {
+    fontSize: 11.5,
+    fontWeight: "900",
+    color: colors.primary,
+  },
+  sheetType: {
+    fontSize: 9,
+    fontWeight: "700",
+    color: colors.faint,
   },
   attribution: {
     position: "absolute",

@@ -1,9 +1,8 @@
 import React from "react";
-import { Dimensions, Image, Pressable, StyleSheet, View } from "react-native";
-import { Circle, Polyline, Svg, Text as SvgText } from "react-native-svg";
+import { Dimensions, Image, StyleSheet, View } from "react-native";
+import { Circle, Polyline, Svg } from "react-native-svg";
 
 import type { Property } from "../types";
-import { formatShortPrice } from "../utils/format";
 
 // The bundled image is stitched from OSM tiles at zoom 5, x=21..24, y=12..15.
 const ZOOM = 5;
@@ -11,6 +10,18 @@ const MIN_X = 21;
 const MIN_Y = 12;
 const TILE = 256;
 const IMAGE_SIZE = 1024;
+
+const INDIA_OUTLINE: [number, number][] = [
+  [35.6, 74.5], [35.6, 78.5], [33.0, 79.5], [32.5, 80.5], [30.5, 80.0],
+  [29.0, 81.5], [28.5, 83.5], [28.0, 86.0], [27.5, 88.5], [27.0, 91.0],
+  [28.0, 94.0], [27.5, 96.5], [26.0, 97.0], [25.0, 95.0], [24.0, 92.5],
+  [23.5, 90.0], [22.0, 89.0], [21.0, 88.5], [20.0, 87.0], [19.0, 85.0],
+  [18.0, 83.0], [16.0, 81.0], [14.0, 80.0], [12.0, 79.5], [10.0, 78.5],
+  [8.1, 77.5], [9.5, 76.0], [11.0, 75.5], [13.0, 74.5], [15.0, 73.5],
+  [17.0, 73.0], [19.0, 72.5], [21.0, 71.0], [22.5, 70.0], [23.5, 68.5],
+  [24.5, 69.5], [25.5, 71.5], [27.0, 73.0], [28.5, 74.0], [30.0, 74.5],
+  [32.0, 74.5], [34.0, 74.0],
+];
 
 function toPixel(latitude: number, longitude: number) {
   const n = Math.pow(2, ZOOM);
@@ -22,15 +33,46 @@ function toPixel(latitude: number, longitude: number) {
   return { x, y };
 }
 
+function insideIndia(lat: number, lng: number) {
+  let inside = false;
+  for (let i = 0, j = INDIA_OUTLINE.length - 1; i < INDIA_OUTLINE.length; j = i++) {
+    const [yi, xi] = INDIA_OUTLINE[i];
+    const [yj, xj] = INDIA_OUTLINE[j];
+    if (yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+// Deterministic seeded scatter so pins stay put across re-renders.
+function makeDemoPins(count: number) {
+  let seed = 20261209;
+  const random = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+  const pins: { latitude: number; longitude: number }[] = [];
+  let attempts = 0;
+  while (pins.length < count && attempts < 2000) {
+    attempts += 1;
+    const latitude = 8 + random() * 27;
+    const longitude = 68 + random() * 29;
+    if (insideIndia(latitude, longitude)) pins.push({ latitude, longitude });
+  }
+  return pins;
+}
+
+const DEMO_PINS = makeDemoPins(36);
+
 const screen = Dimensions.get("window");
 const displaySize = Math.max(screen.width, screen.height);
 const offsetX = (screen.width - displaySize) / 2;
-const scale = displaySize / IMAGE_SIZE;
 
 export function CustomExploreMap({
   properties,
-  selectedId,
-  onSelect,
+  selectedId: _selectedId,
+  onSelect: _onSelect,
 }: {
   properties: Property[];
   selectedId: string | null;
@@ -65,52 +107,26 @@ export function CustomExploreMap({
                 .join(" ")}
               fill="none"
               stroke="#173A5E"
-              strokeWidth={6}
-              strokeDasharray="14 10"
+              strokeWidth={5}
+              strokeDasharray="12 9"
             />
           ) : null
         )}
-      </Svg>
-      <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-        {properties.map((property, index) => {
-          const active = property.id === selectedId;
-          const p = toPixel(property.latitude, property.longitude);
+        {DEMO_PINS.map((pin, index) => {
+          const p = toPixel(pin.latitude, pin.longitude);
           return (
-            <Pressable
-              key={`pin-${property.id}`}
-              onPress={() => onSelect(property.id)}
-              accessibilityRole="button"
-              accessibilityLabel={`Show ${property.title}`}
-              style={[
-                styles.hit,
-                {
-                  left: offsetX + p.x * scale,
-                  // Spread Pune's clustered pins so all five can be tapped.
-                  top: p.y * scale + (index % 3) * 18,
-                },
-              ]}
-            >
-              <Svg width={150} height={64} viewBox="-75 -32 150 64">
-                <SvgText
-                  y={-24}
-                  textAnchor="middle"
-                  fill="#173A5E"
-                  fontSize={22}
-                  fontWeight="900"
-                >
-                  {formatShortPrice(property.price)}
-                </SvgText>
-                <Circle
-                  r={active ? 24 : 18}
-                  fill="#E5484D"
-                  stroke="#FFFFFF"
-                  strokeWidth={5}
-                />
-              </Svg>
-            </Pressable>
+            <Circle
+              key={`demo-${index}`}
+              cx={p.x}
+              cy={p.y}
+              r={13}
+              fill="#E5484D"
+              stroke="#FFFFFF"
+              strokeWidth={4}
+            />
           );
         })}
-      </View>
+      </Svg>
     </View>
   );
 }
@@ -121,14 +137,5 @@ const styles = StyleSheet.create({
   },
   svg: {
     position: "absolute",
-  },
-  hit: {
-    position: "absolute",
-    width: 150,
-    height: 64,
-    marginLeft: -75,
-    marginTop: -32,
-    alignItems: "center",
-    justifyContent: "center",
   },
 });
