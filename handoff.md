@@ -191,6 +191,8 @@ real-looking Supabase/Razorpay/Google Maps credentials — treat as live and rot
   `deploy.env` must never be committed. Server secrets live in `/etc/land-app/*.env` and
   `backend/.env` with mode 600.
 - `TEST_OTP_ENABLED=true` is a temporary staging bypass — **must be off for public release**.
+  It is currently **enabled on the Pango server** (`server.systaio.com`) because MSG91 is not
+  configured there; any valid Indian mobile signs in with OTP `123456`.
 - The Google Maps key is duplicated in tracked `mobile/eas.json` (preview + production env
   blocks) — restrict/rotate that key.
 
