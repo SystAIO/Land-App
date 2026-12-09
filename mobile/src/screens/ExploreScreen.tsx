@@ -121,7 +121,7 @@ export function ExploreScreen({ navigation, route }: Props) {
   const [type, setType] = useState<PropertyType | "all">("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [satellite, setSatellite] = useState(false);
-  const [useCustomMap, setUseCustomMap] = useState(false);
+  const [useCustomMap, setUseCustomMap] = useState(true);
   const [listingAreaVisible, setListingAreaVisible] = useState(false);
   const [introActive, setIntroActive] = useState(false);
   const [introPhase, setIntroPhase] = useState<IntroPhase>("globe");
@@ -532,7 +532,7 @@ export function ExploreScreen({ navigation, route }: Props) {
           />
           <Animated.View style={[styles.introCaption, { opacity: globeOpacity }]}>
             <Text style={styles.introCaptionText}>EXPLORE INDIA</Text>
-            <Text style={styles.introCaptionSub}>Finding properties near you… · v11</Text>
+            <Text style={styles.introCaptionSub}>Finding properties near you… · v12</Text>
           </Animated.View>
           <Pressable
             onPress={finishIntro}

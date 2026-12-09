@@ -92,10 +92,10 @@ the Supabase SQL editor or via `psql`. `backend/db/reset.sql` wipes all app data
   satellite image of India (`assets/india-satellite.jpg`) with 36 deterministic demo pins and a
   few price chips scattered across the country, then after ~2.2s switches to a regional satellite
   view (`assets/pune-satellite.jpg`) with real seller price pins that navigate to PropertyDetail.
-  A "Sell Land Faster" promo banner stays at the bottom (navigates to ListProperty). The native
-  Google map is the default again: real seller markers + boundaries, with regions derived from
-  actual listing coordinates for any seller-defined city. The built-in satellite image is only a
-  fallback via the fourth control.
+  A "Sell Land Faster" promo banner stays at the bottom (navigates to ListProperty). The bundled
+  satellite map is the default because the native Google tile layer fails on some devices/Expo Go;
+  the fourth control toggles to the live Google map, which shows real seller markers + boundaries
+  with regions derived from actual listing coordinates for any seller-defined city.
   The globe no longer scales while fading, so it stays fully visible. Every visible listing
   with a boundary is
   drawn as a filled polygon + dashed outline. The seller's own non-approved listings are
