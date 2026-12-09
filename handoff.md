@@ -90,9 +90,10 @@ the Supabase SQL editor or via `psql`. `backend/db/reset.sql` wipes all app data
   `v5` marker in the caption so a stale bundle is easy to spot. After the intro a built-in SVG
   map (`components/CustomExploreMap.tsx`) is now the **default**: it renders a bundled OSM tile
   satellite image of India (`assets/india-satellite.jpg`) with 36 deterministic demo pins and a
-  few price chips scattered across the country, plus a tappable "Sell Land Faster" promo banner
-  at the bottom (navigates to ListProperty). The screen never depends on native Google tiles;
-  the fourth control toggles to the native map.
+  few price chips scattered across the country, then after ~2.2s switches to a regional satellite
+  view (`assets/pune-satellite.jpg`) with real seller price pins that navigate to PropertyDetail.
+  A "Sell Land Faster" promo banner stays at the bottom (navigates to ListProperty). No native
+  Google tiles are needed; the fourth control toggles to the native map.
   The globe no longer scales while fading, so it stays fully visible. Every visible listing
   with a boundary is
   drawn as a filled polygon + dashed outline. The seller's own non-approved listings are

@@ -123,6 +123,7 @@ export function ExploreScreen({ navigation, route }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [satellite, setSatellite] = useState(false);
   const [useCustomMap, setUseCustomMap] = useState(true);
+  const [listingAreaVisible, setListingAreaVisible] = useState(false);
   const [introActive, setIntroActive] = useState(false);
   const [introPhase, setIntroPhase] = useState<IntroPhase>("globe");
 
@@ -224,6 +225,7 @@ export function ExploreScreen({ navigation, route }: Props) {
     globeOpacity.setValue(0);
     globeScale.setValue(0.85);
     globeSpin.setValue(0);
+    setListingAreaVisible(false);
     introPinsOpacity.setValue(0);
     indiaMapOpacity.setValue(0);
     realPinsOpacity.setValue(0);
@@ -326,6 +328,13 @@ export function ExploreScreen({ navigation, route }: Props) {
     runIntro();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapReady]);
+
+  // After the India demo view, settle into the region with real seller listings.
+  useEffect(() => {
+    if (introPhase !== "done") return;
+    const timer = setTimeout(() => setListingAreaVisible(true), 2200);
+    return () => clearTimeout(timer);
+  }, [introPhase]);
 
   useEffect(
     () => () => {
@@ -491,8 +500,8 @@ export function ExploreScreen({ navigation, route }: Props) {
       {!introActive && showRealPins && useCustomMap ? (
         <CustomExploreMap
           properties={visible}
-          selectedId={selectedId}
-          onSelect={focusProperty}
+          mode={listingAreaVisible ? "region" : "india"}
+          onOpenProperty={(id) => navigation.navigate("PropertyDetail", { id })}
         />
       ) : null}
 
@@ -514,7 +523,7 @@ export function ExploreScreen({ navigation, route }: Props) {
           />
           <Animated.View style={[styles.introCaption, { opacity: globeOpacity }]}>
             <Text style={styles.introCaptionText}>EXPLORE INDIA</Text>
-            <Text style={styles.introCaptionSub}>Finding properties near you… · v9</Text>
+            <Text style={styles.introCaptionSub}>Finding properties near you… · v10</Text>
           </Animated.View>
           <Pressable
             onPress={finishIntro}
