@@ -1,7 +1,8 @@
 import React from "react";
-import { Dimensions, Image, StyleSheet, View } from "react-native";
+import { Dimensions, Image, StyleSheet, Text, View } from "react-native";
 import { Circle, Polyline, Svg } from "react-native-svg";
 
+import { shadow } from "../constants/theme";
 import type { Property } from "../types";
 
 // The bundled image is stitched from OSM tiles at zoom 5, x=21..24, y=12..15.
@@ -68,6 +69,15 @@ const DEMO_PINS = makeDemoPins(36);
 const screen = Dimensions.get("window");
 const displaySize = Math.max(screen.width, screen.height);
 const offsetX = (screen.width - displaySize) / 2;
+const scale = displaySize / IMAGE_SIZE;
+
+const PRICE_LABELS = [
+  { index: 0, text: "₹2 Cr / Acre" },
+  { index: 4, text: "₹16,071 / Sq Yd" },
+  { index: 9, text: "₹60,001 / Sq Yd" },
+  { index: 14, text: "₹1.8 Cr / Acre" },
+  { index: 20, text: "₹85 L" },
+];
 
 export function CustomExploreMap({
   properties,
@@ -81,7 +91,7 @@ export function CustomExploreMap({
   return (
     <View style={StyleSheet.absoluteFill}>
       <Image
-        source={require("../../assets/india-map.png")}
+        source={require("../../assets/india-satellite.jpg")}
         style={[
           styles.mapImage,
           { width: displaySize, height: displaySize, left: offsetX, top: 0 },
@@ -127,6 +137,24 @@ export function CustomExploreMap({
           );
         })}
       </Svg>
+      <View style={StyleSheet.absoluteFill} pointerEvents="none">
+        {PRICE_LABELS.map((label) => {
+          const pin = DEMO_PINS[label.index];
+          if (!pin) return null;
+          const p = toPixel(pin.latitude, pin.longitude);
+          return (
+            <View
+              key={label.text}
+              style={[
+                styles.priceChip,
+                { left: offsetX + p.x * scale + 14, top: p.y * scale - 14 },
+              ]}
+            >
+              <Text style={styles.priceText}>{label.text}</Text>
+            </View>
+          );
+        })}
+      </View>
     </View>
   );
 }
@@ -137,5 +165,20 @@ const styles = StyleSheet.create({
   },
   svg: {
     position: "absolute",
+  },
+  priceChip: {
+    position: "absolute",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "rgba(0,0,0,0.12)",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    ...shadow.soft,
+  },
+  priceText: {
+    fontSize: 11,
+    fontWeight: "900",
+    color: "#173A5E",
   },
 });
