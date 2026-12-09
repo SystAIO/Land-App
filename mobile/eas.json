@@ -15,7 +15,7 @@
       "env": {
         "EXPO_PUBLIC_DEMO_MODE": "false",
         "EXPO_PUBLIC_API_BASE_URL": "http://estately.duckdns.org",
-        "EXPO_PUBLIC_GOOGLE_MAPS_API_KEY": "AIzaSyAJTrt69XN1VOYXTCXIghuwIZ4YknkeTLM"
+        "EXPO_PUBLIC_GOOGLE_MAPS_API_KEY": "AIzaSyDfswPcvwr6Mx3pGvxA8s2msfzGAtxY6fI"
       }
     },
     "production": {
@@ -25,7 +25,7 @@
       "env": {
         "EXPO_PUBLIC_DEMO_MODE": "false",
         "EXPO_PUBLIC_API_BASE_URL": "http://estately.duckdns.org",
-        "EXPO_PUBLIC_GOOGLE_MAPS_API_KEY": "AIzaSyAJTrt69XN1VOYXTCXIghuwIZ4YknkeTLM"
+        "EXPO_PUBLIC_GOOGLE_MAPS_API_KEY": "AIzaSyDfswPcvwr6Mx3pGvxA8s2msfzGAtxY6fI"
       }
     }
   },
