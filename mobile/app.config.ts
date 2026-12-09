@@ -58,7 +58,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       "react-native-maps",
       {
-        androidGoogleMapsApiKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? "",
+        // Use our restricted key only in standalone EAS builds. In Expo Go an empty
+        // value lets Expo Go use its own key (ours is restricted to com.systio.land).
+        androidGoogleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY ?? "",
       },
     ],
     [
