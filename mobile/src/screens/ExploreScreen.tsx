@@ -4,6 +4,7 @@ import {
   Animated,
   Easing,
   Image,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,7 +13,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
-import MapView, { Marker, Polygon, Polyline } from "react-native-maps";
+import MapView, { Marker, Polygon, Polyline, UrlTile } from "react-native-maps";
 import type { CompositeScreenProps } from "@react-navigation/native";
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -122,7 +123,7 @@ export function ExploreScreen({ navigation, route }: Props) {
   const [type, setType] = useState<PropertyType | "all">("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [satellite, setSatellite] = useState(false);
-  const [useCustomMap, setUseCustomMap] = useState(true);
+  const [useCustomMap, setUseCustomMap] = useState(false);
   const [introActive, setIntroActive] = useState(false);
   const [introPhase, setIntroPhase] = useState<IntroPhase>("globe");
 
@@ -254,12 +255,6 @@ export function ExploreScreen({ navigation, route }: Props) {
           easing: Easing.in(Easing.quad),
           useNativeDriver: true,
         }),
-        Animated.timing(globeScale, {
-          toValue: 2.6,
-          duration: 900,
-          easing: Easing.in(Easing.cubic),
-          useNativeDriver: true,
-        }),
         Animated.timing(indiaMapOpacity, {
           toValue: 1,
           duration: 700,
@@ -371,7 +366,13 @@ export function ExploreScreen({ navigation, route }: Props) {
         ref={mapRef}
         style={StyleSheet.absoluteFill}
         initialRegion={regionForCity()}
-        mapType={introActive || satellite ? "satellite" : "standard"}
+        mapType={
+          introActive || satellite
+            ? "satellite"
+            : Platform.OS === "ios"
+            ? "standard"
+            : "none"
+        }
         showsCompass={false}
         showsMyLocationButton={false}
         showsUserLocation={false}
@@ -381,6 +382,17 @@ export function ExploreScreen({ navigation, route }: Props) {
         onMapReady={() => setMapReady(true)}
         onPress={() => setSelectedId(null)}
       >
+        {!introActive ? (
+          <UrlTile
+            urlTemplate={
+              satellite
+                ? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+                : "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+            }
+            maximumZ={19}
+            zIndex={-1}
+          />
+        ) : null}
         {introPhase === "pins" || introPhase === "reveal"
           ? INTRO_PINS.map((pin, index) => (
               <Marker
@@ -598,6 +610,14 @@ export function ExploreScreen({ navigation, route }: Props) {
           <MapIcon size={18} color={useCustomMap ? colors.primary : colors.ink} strokeWidth={2.1} />
         </Pressable>
       </Animated.View>
+
+      {!introActive && !useCustomMap ? (
+        <View style={styles.attribution} pointerEvents="none">
+          <Text style={styles.attributionText}>
+            {satellite ? "© Esri, Maxar, Earthstar Geographics" : "© OpenStreetMap contributors"}
+          </Text>
+        </View>
+      ) : null}
 
       {!introActive && !loading && visible.length === 0 ? (
         <View style={styles.emptyOverlay}>
@@ -928,6 +948,20 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: colors.white,
     fontWeight: "600",
+  },
+  attribution: {
+    position: "absolute",
+    left: 6,
+    bottom: 108,
+    zIndex: 4,
+  },
+  attributionText: {
+    fontSize: 8,
+    color: "rgba(255,255,255,0.75)",
+    backgroundColor: "rgba(0,0,0,0.35)",
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+    borderRadius: 3,
   },
   selectedCard: {
     position: "absolute",

@@ -35,7 +35,7 @@ export function CustomExploreMap({
 
   return (
     <View style={StyleSheet.absoluteFill}>
-      <Svg viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice" style={StyleSheet.absoluteFill}>
+      <Svg viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet" style={StyleSheet.absoluteFill}>
         <Polygon points={outline} fill="#E9F1F3" stroke="#173A5E" strokeWidth={5} />
         {properties.map((property) =>
           property.boundary.length >= 2 ? (
