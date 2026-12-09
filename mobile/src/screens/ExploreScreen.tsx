@@ -22,6 +22,7 @@ import {
   Layers,
   LocateFixed,
   MapPin,
+  Navigation,
   RotateCcw,
   SearchX,
   X,
@@ -386,22 +387,36 @@ export function ExploreScreen({ navigation, route }: Props) {
               );
             })
           : null}
-        {selected && selected.boundary.length >= 3 ? (
-          <Polygon
-            coordinates={selected.boundary}
-            strokeColor="transparent"
-            strokeWidth={0}
-            fillColor="rgba(23,58,94,0.14)"
-          />
-        ) : null}
-        {selected && selected.boundary.length >= 2 ? (
-          <Polyline
-            coordinates={[...selected.boundary, selected.boundary[0]]}
-            strokeColor={colors.primary}
-            strokeWidth={2.5}
-            lineDashPattern={[9, 7]}
-          />
-        ) : null}
+        {showRealPins
+          ? visible.map((property) =>
+              property.boundary.length >= 3 ? (
+                <Polygon
+                  key={`polygon-${property.id}`}
+                  coordinates={property.boundary}
+                  strokeColor="transparent"
+                  strokeWidth={0}
+                  fillColor={
+                    property.id === selectedId
+                      ? "rgba(23,58,94,0.20)"
+                      : "rgba(23,58,94,0.10)"
+                  }
+                />
+              ) : null
+            )
+          : null}
+        {showRealPins
+          ? visible.map((property) =>
+              property.boundary.length >= 2 ? (
+                <Polyline
+                  key={`boundary-${property.id}`}
+                  coordinates={[...property.boundary, property.boundary[0]]}
+                  strokeColor={colors.primary}
+                  strokeWidth={property.id === selectedId ? 3 : 2}
+                  lineDashPattern={[8, 6]}
+                />
+              ) : null
+            )
+          : null}
       </MapView>
 
       {introActive ? (
@@ -531,10 +546,7 @@ export function ExploreScreen({ navigation, route }: Props) {
       {selected ? (
         <Pressable
           onPress={() => navigation.navigate("PropertyDetail", { id: selected.id })}
-          style={[
-            styles.selectedCard,
-            { bottom: showRealPins ? 356 : spacing.lg },
-          ]}
+          style={styles.selectedCard}
           accessibilityRole="button"
           accessibilityLabel={`Open ${selected.title}`}
         >
@@ -580,47 +592,13 @@ export function ExploreScreen({ navigation, route }: Props) {
             </View>
           </View>
         </Pressable>
-      ) : showRealPins && visible.length > 0 ? (
-        <Animated.View
-          style={[styles.sheet, { opacity: uiOpacity }]}
-        >
-          <View style={styles.sheetHandle} />
-          <View style={styles.sheetHeader}>
-            <View>
-              <Text style={styles.sheetTitle}>Properties in India</Text>
-              <Text style={styles.sheetSub}>{visible.length} listed locations on the map</Text>
-            </View>
+      ) : !introActive ? (
+        <View style={styles.hintWrap} pointerEvents="none">
+          <View style={styles.hint}>
+            <Navigation size={13} color={colors.white} />
+            <Text style={styles.hintText}>Tap a price pin to preview the property</Text>
           </View>
-          <ScrollView style={styles.sheetList} showsVerticalScrollIndicator={false}>
-            {visible.map((property) => (
-              <Pressable
-                key={`card-${property.id}`}
-                onPress={() => navigation.navigate("PropertyDetail", { id: property.id })}
-                style={styles.sheetCard}
-                accessibilityRole="button"
-                accessibilityLabel={`Open ${property.title}`}
-              >
-                <Image source={{ uri: property.images[0] }} style={styles.sheetImage} />
-                <View style={styles.sheetBody}>
-                  <Text style={styles.sheetCardTitle} numberOfLines={1}>
-                    {property.title}
-                  </Text>
-                  <Text style={styles.sheetCardLoc} numberOfLines={1}>
-                    {property.locality}, {property.city}
-                  </Text>
-                  <View style={styles.sheetCardMeta}>
-                    <Text style={styles.sheetPrice}>
-                      {formatShortPrice(property.price)}
-                      {property.listing_type === "rent" ? "/mo" : ""}
-                    </Text>
-                    <Text style={styles.sheetType}>{propertyTypeShort(property.property_type)}</Text>
-                  </View>
-                </View>
-                <ChevronRight size={14} color={colors.faint} strokeWidth={2.4} />
-              </Pressable>
-            ))}
-          </ScrollView>
-        </Animated.View>
+        </View>
       ) : null}
 
       <LocationSheet
@@ -844,94 +822,28 @@ const styles = StyleSheet.create({
     ...shadow.raised,
     width: "100%",
   },
-  sheet: {
+  hintWrap: {
     position: "absolute",
     left: 0,
     right: 0,
-    bottom: 0,
-    height: 352,
-    backgroundColor: colors.white,
-    borderTopLeftRadius: radii.xl,
-    borderTopRightRadius: radii.xl,
-    paddingHorizontal: spacing.lg,
-    paddingTop: 8,
-    zIndex: 6,
-    ...shadow.raised,
+    bottom: spacing.xl,
+    alignItems: "center",
+    zIndex: 4,
   },
-  sheetHandle: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.line,
-    alignSelf: "center",
-    marginBottom: 9,
-  },
-  sheetHeader: {
+  hint: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 6,
+    gap: 6,
+    backgroundColor: "rgba(24,25,28,0.86)",
+    borderRadius: radii.pill,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    ...shadow.soft,
   },
-  sheetTitle: {
-    fontSize: 14,
-    fontWeight: "900",
-    color: colors.ink,
-  },
-  sheetSub: {
+  hintText: {
     fontSize: 10,
-    color: colors.muted,
-    marginTop: 1,
-  },
-  sheetToggle: {
-    fontSize: 10.5,
-    fontWeight: "900",
-    color: colors.primary,
-  },
-  sheetList: {
-    flex: 1,
-  },
-  sheetCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.lineSoft,
-  },
-  sheetImage: {
-    width: 54,
-    height: 54,
-    borderRadius: 8,
-    backgroundColor: colors.canvasDeep,
-  },
-  sheetBody: {
-    flex: 1,
-    gap: 3,
-  },
-  sheetCardTitle: {
-    fontSize: 12,
-    fontWeight: "900",
-    color: colors.ink,
-  },
-  sheetCardLoc: {
-    fontSize: 10,
-    color: colors.muted,
-  },
-  sheetCardMeta: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  sheetPrice: {
-    fontSize: 11.5,
-    fontWeight: "900",
-    color: colors.primary,
-  },
-  sheetType: {
-    fontSize: 9,
-    fontWeight: "700",
-    color: colors.faint,
+    color: colors.white,
+    fontWeight: "600",
   },
   selectedCard: {
     position: "absolute",
