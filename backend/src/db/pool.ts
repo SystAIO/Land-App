@@ -14,7 +14,7 @@ if (config.isProd && !config.databaseCa) {
 
 export const pool: Pool = new Pool({
   connectionString: config.databaseUrl,
-  ssl: sslConfig,
+  ssl: config.databaseSsl ? sslConfig : false,
 });
 
 export async function query<Row extends QueryResultRow = QueryResultRow>(

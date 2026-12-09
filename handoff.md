@@ -177,7 +177,8 @@ Never print real secret values. Local `.env` files exist and are gitignored; the
 real-looking Supabase/Razorpay/Google Maps credentials — treat as live and rotate if exposed.
 
 - `backend/.env.example`: required `PORT`, `NODE_ENV`, `CORS_ORIGIN`, `DATABASE_URL`,
-  `JWT_SECRET`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`; optional `DATABASE_CA`,
+  `JWT_SECRET`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`; optional `DATABASE_SSL`
+  (default `true`; set `false` for local self-hosted Postgres without SSL), `DATABASE_CA`,
   `MSG91_AUTHKEY`, `MSG91_TEMPLATE_ID`, `TEST_OTP_ENABLED`, `TEST_OTP` (default `123456`),
   `RAZORPAY_WEBHOOK_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`. Point `DATABASE_URL` at the
   Supabase **pooler** (IPv4, port 6543) when using Supabase.

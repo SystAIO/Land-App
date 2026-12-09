@@ -20,6 +20,7 @@ export interface AppConfig {
   corsOrigin: string;
   databaseUrl: string;
   databaseCa: string | null;
+  databaseSsl: boolean;
   jwtSecret: string;
   msg91Authkey: string | null;
   msg91TemplateId: string | null;
@@ -36,6 +37,9 @@ const config: AppConfig = {
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost',
   databaseUrl: process.env.DATABASE_URL as string,
   databaseCa: process.env.DATABASE_CA || null,
+  // Local self-hosted Postgres usually has no SSL. Defaults to true so hosted
+  // databases (e.g. Supabase) keep working unchanged.
+  databaseSsl: (process.env.DATABASE_SSL ?? 'true').toLowerCase() !== 'false',
   jwtSecret: process.env.JWT_SECRET as string,
   msg91Authkey: process.env.MSG91_AUTHKEY || null,
   msg91TemplateId: process.env.MSG91_TEMPLATE_ID || null,
