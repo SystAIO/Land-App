@@ -33,9 +33,10 @@ import { LocationSheet } from "../components/LocationSheet";
 import { Chip } from "../components/Pills";
 import { CITIES, PROPERTY_TYPES, propertyTypeShort } from "../constants/catalog";
 import { colors, radii, shadow, spacing } from "../constants/theme";
+import { useAuth } from "../context/AuthContext";
 import { useListings } from "../context/ListingsContext";
 import type { RootStackParamList, TabParamList } from "../navigation/types";
-import type { PropertyType } from "../types";
+import type { Property, PropertyType } from "../types";
 import { formatArea, formatPrice, formatShortPrice } from "../utils/format";
 
 type Props = CompositeScreenProps<
@@ -108,7 +109,8 @@ function IntroPin({ delay, opacity }: { delay: number; opacity: Animated.Value }
 
 export function ExploreScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
-  const { properties, loading } = useListings();
+  const { profile } = useAuth();
+  const { properties, myProperties, loading } = useListings();
   const mapRef = useRef<MapView | null>(null);
 
   const [mapReady, setMapReady] = useState(false);
@@ -140,12 +142,29 @@ export function ExploreScreen({ navigation, route }: Props) {
 
   const cityEntry = CITIES.find((entry) => entry.city === city) ?? CITIES[0];
 
+  // The seller sees their own draft/pending listings immediately, with the
+  // boundaries they drew. Other users still only see admin-approved listings.
+  const ownUnpublished = useMemo(() => {
+    if (!profile || profile.role === "admin") return [] as Property[];
+    return myProperties.filter((property) => property.status !== "approved");
+  }, [myProperties, profile]);
+
+  const ownDraftIds = useMemo(
+    () => new Set(ownUnpublished.map((property) => property.id)),
+    [ownUnpublished]
+  );
+
   const visible = useMemo(() => {
-    let list = properties;
+    const merged = [...properties];
+    const seen = new Set(merged.map((property) => property.id));
+    for (const property of ownUnpublished) {
+      if (!seen.has(property.id)) merged.push(property);
+    }
+    let list = merged;
     if (city !== "All cities") list = list.filter((property) => property.city === city);
     if (type !== "all") list = list.filter((property) => property.property_type === type);
     return list;
-  }, [city, properties, type]);
+  }, [city, ownUnpublished, properties, type]);
 
   const selected = visible.find((property) => property.id === selectedId) ?? null;
 
@@ -359,6 +378,7 @@ export function ExploreScreen({ navigation, route }: Props) {
         {showRealPins
           ? visible.map((property) => {
               const active = property.id === selectedId;
+              const own = ownDraftIds.has(property.id);
               return (
                 <Marker
                   key={property.id}
@@ -372,15 +392,31 @@ export function ExploreScreen({ navigation, route }: Props) {
                 >
                   <Animated.View style={{ opacity: realPinsOpacity }}>
                     <View style={styles.pinWrap}>
-                      <View style={[styles.pin, active && styles.pinActive]}>
-                        <Text style={[styles.pinText, active && styles.pinTextActive]}>
-                          {formatShortPrice(property.price)}
+                      <View style={[styles.pin, active && styles.pinActive, own && styles.pinOwn]}>
+                        <Text
+                          style={[
+                            styles.pinText,
+                            active && styles.pinTextActive,
+                            own && styles.pinOwnText,
+                          ]}
+                        >
+                          {own
+                            ? `${formatShortPrice(property.price)} · ${
+                                property.status === "draft" ? "Draft" : "Pending"
+                              }`
+                            : formatShortPrice(property.price)}
                         </Text>
                         {property.listing_type === "rent" ? (
                           <Text style={[styles.pinRent, active && styles.pinTextActive]}>/mo</Text>
                         ) : null}
                       </View>
-                      <View style={[styles.pinCaret, active && styles.pinCaretActive]} />
+                      <View
+                        style={[
+                          styles.pinCaret,
+                          active && styles.pinCaretActive,
+                          own && styles.pinCaretOwn,
+                        ]}
+                      />
                     </View>
                   </Animated.View>
                 </Marker>
@@ -779,6 +815,13 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     borderColor: colors.primaryDark,
   },
+  pinOwn: {
+    backgroundColor: colors.goldSoft,
+    borderColor: colors.goldDeep,
+  },
+  pinOwnText: {
+    color: colors.goldDeep,
+  },
   pinText: {
     fontSize: 11,
     fontWeight: "900",
@@ -806,6 +849,9 @@ const styles = StyleSheet.create({
   },
   pinCaretActive: {
     borderTopColor: colors.primary,
+  },
+  pinCaretOwn: {
+    borderTopColor: colors.goldSoft,
   },
   emptyOverlay: {
     position: "absolute",

@@ -85,8 +85,10 @@ the Supabase SQL editor or via `psql`. `backend/db/reset.sql` wipes all app data
   Listings, Profile, with central "Sell" FAB), `AdminNavigator` + `AdminTabs`
   (Overview/Approvals/Listings/Users/Payments).
 - `ExploreScreen` plays a one-per-launch Google-Earth-style intro (bundled NASA Earth image
-  → camera zoom to India → red pins → property markers) and ends on a "Listed locations"
-  strip; the replay control is the third button in the map controls.
+  → satellite camera zoom to India → red pins → price pins) then stays on the map; the replay
+  control is the third button in the map controls. Every visible listing with a boundary is
+  drawn as a filled polygon + dashed outline. The seller's own non-approved listings are
+  merged in (gold pins labelled Draft/Pending) so they see their drawn area before approval.
 - Big files to know: `screens/ListPropertyScreen.tsx` (~70 KB, 4-step wizard),
   `components/LocationPicker.tsx` (pin/boundary/measure + Nominatim search),
   `components/PaymentModal.tsx` (Razorpay checkout in a WebView).
