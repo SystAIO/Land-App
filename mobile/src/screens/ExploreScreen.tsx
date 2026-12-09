@@ -60,19 +60,6 @@ const INDIA_CAMERA = {
   heading: 0,
 };
 
-const cameraForRegion = (region: {
-  latitude: number;
-  longitude: number;
-  latitudeDelta: number;
-  longitudeDelta: number;
-}) => ({
-  center: { latitude: region.latitude, longitude: region.longitude },
-  zoom: Math.max(2, Math.min(18, Math.log2(360 / Math.max(region.longitudeDelta, 0.001)))),
-  altitude: 1000,
-  pitch: 0,
-  heading: 0,
-});
-
 const INTRO_PINS = [
   { latitude: 28.61, longitude: 77.21 },
   { latitude: 26.91, longitude: 75.79 },
@@ -131,7 +118,6 @@ export function ExploreScreen({ navigation, route }: Props) {
   const [satellite, setSatellite] = useState(false);
   const [introActive, setIntroActive] = useState(false);
   const [introPhase, setIntroPhase] = useState<IntroPhase>("globe");
-  const [sheetCollapsed, setSheetCollapsed] = useState(false);
 
   const introStarted = useRef(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -142,7 +128,6 @@ export function ExploreScreen({ navigation, route }: Props) {
   const introPinsOpacity = useRef(new Animated.Value(0)).current;
   const realPinsOpacity = useRef(new Animated.Value(0)).current;
   const uiOpacity = useRef(new Animated.Value(1)).current;
-  const sheetSlide = useRef(new Animated.Value(1)).current;
   const globeRotation = globeSpin.interpolate({
     inputRange: [0, 1],
     outputRange: ["0deg", "12deg"],
@@ -197,11 +182,7 @@ export function ExploreScreen({ navigation, route }: Props) {
     introPinsOpacity.setValue(0);
     realPinsOpacity.setValue(1);
     uiOpacity.setValue(1);
-    sheetSlide.setValue(0);
-    setSheetCollapsed(false);
-    mapRef.current?.animateCamera(cameraForRegion(regionForCity(cityRef.current)), {
-      duration: 400,
-    });
+    mapRef.current?.animateToRegion(regionForCity(cityRef.current), 400);
     setIntroPhase("done");
     setIntroActive(false);
   };
@@ -220,8 +201,6 @@ export function ExploreScreen({ navigation, route }: Props) {
     introPinsOpacity.setValue(0);
     realPinsOpacity.setValue(0);
     uiOpacity.setValue(0);
-    sheetSlide.setValue(1);
-    setSheetCollapsed(false);
     mapRef.current?.setCamera(WORLD_CAMERA);
 
     Animated.parallel([
@@ -278,15 +257,8 @@ export function ExploreScreen({ navigation, route }: Props) {
         useNativeDriver: true,
       }).start();
       const targetCity = cityRef.current;
-      mapRef.current?.animateCamera(cameraForRegion(regionForCity(targetCity)), {
-        duration: 650,
-      });
-      Animated.timing(sheetSlide, {
-        toValue: 0,
-        duration: 420,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }).start();
+      // animateToRegion is the most reliable way to settle the camera on all devices.
+      mapRef.current?.animateToRegion(regionForCity(targetCity), 650);
       if (targetCity === "All cities" && visibleRef.current.length > 0) {
         later(() => {
           mapRef.current?.fitToCoordinates(
@@ -349,17 +321,6 @@ export function ExploreScreen({ navigation, route }: Props) {
       },
       300
     );
-  };
-
-  const toggleSheet = () => {
-    const next = !sheetCollapsed;
-    setSheetCollapsed(next);
-    Animated.timing(sheetSlide, {
-      toValue: next ? 1 : 0,
-      duration: 260,
-      easing: Easing.inOut(Easing.quad),
-      useNativeDriver: true,
-    }).start();
   };
 
   const showRealPins = introPhase === "reveal" || introPhase === "done";
@@ -449,7 +410,7 @@ export function ExploreScreen({ navigation, route }: Props) {
               works offline and never consumes Google Maps API calls. */}
           <Animated.Image
             source={require("../../assets/earth-globe.png")}
-            resizeMode="cover"
+            resizeMode="contain"
             style={[
               StyleSheet.absoluteFill,
               styles.globe,
@@ -572,7 +533,7 @@ export function ExploreScreen({ navigation, route }: Props) {
           onPress={() => navigation.navigate("PropertyDetail", { id: selected.id })}
           style={[
             styles.selectedCard,
-            { bottom: showRealPins && !sheetCollapsed ? 356 : spacing.lg },
+            { bottom: showRealPins ? 356 : spacing.lg },
           ]}
           accessibilityRole="button"
           accessibilityLabel={`Open ${selected.title}`}
@@ -621,19 +582,7 @@ export function ExploreScreen({ navigation, route }: Props) {
         </Pressable>
       ) : showRealPins && visible.length > 0 ? (
         <Animated.View
-          style={[
-            styles.sheet,
-            {
-              transform: [
-                {
-                  translateY: sheetSlide.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [0, 360],
-                  }),
-                },
-              ],
-            },
-          ]}
+          style={[styles.sheet, { opacity: uiOpacity }]}
         >
           <View style={styles.sheetHandle} />
           <View style={styles.sheetHeader}>
@@ -641,14 +590,6 @@ export function ExploreScreen({ navigation, route }: Props) {
               <Text style={styles.sheetTitle}>Properties in India</Text>
               <Text style={styles.sheetSub}>{visible.length} listed locations on the map</Text>
             </View>
-            <Pressable
-              onPress={toggleSheet}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={sheetCollapsed ? "Show listings" : "Hide listings"}
-            >
-              <Text style={styles.sheetToggle}>{sheetCollapsed ? "Show" : "Hide"}</Text>
-            </Pressable>
           </View>
           <ScrollView style={styles.sheetList} showsVerticalScrollIndicator={false}>
             {visible.map((property) => (
