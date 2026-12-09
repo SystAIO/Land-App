@@ -257,64 +257,63 @@ export function ExploreScreen({ navigation, route }: Props) {
     Animated.parallel([
       Animated.timing(globeOpacity, {
         toValue: 1,
-        duration: 400,
+        duration: 180,
         useNativeDriver: true,
       }),
       Animated.timing(globeScale, {
         toValue: 1,
-        duration: 2400,
+        duration: 600,
         easing: Easing.out(Easing.quad),
         useNativeDriver: true,
       }),
     ]).start();
 
-    // Hold the full Earth for ~2.5s, then dive toward India.
+    // Earth → India almost immediately.
     later(() => {
       setIntroPhase("india");
       Animated.parallel([
         Animated.timing(globeOpacity, {
           toValue: 0,
-          duration: 800,
-          easing: Easing.in(Easing.quad),
+          duration: 300,
           useNativeDriver: true,
         }),
         Animated.timing(indiaMapOpacity, {
           toValue: 1,
-          duration: 700,
+          duration: 300,
           useNativeDriver: true,
         }),
       ]).start();
-      mapRef.current?.animateCamera(INDIA_CAMERA, { duration: 1000 });
-    }, 2500);
+      mapRef.current?.animateCamera(INDIA_CAMERA, { duration: 500 });
+    }, 600);
 
-    // Red pins pop in across India and stay visible long enough to read.
+    // Red pins pop in as soon as India appears.
     later(() => {
       setIntroPhase("pins");
       Animated.timing(introPinsOpacity, {
         toValue: 1,
-        duration: 350,
+        duration: 220,
         useNativeDriver: true,
       }).start();
-    }, 3200);
+    }, 900);
 
-    // Fade the intro map out; real listing locations take over.
+    // Hold India + demo pins for 2 seconds, then hand over to the Google map.
     later(() => {
       setIntroPhase("reveal");
       Animated.parallel([
         Animated.timing(introPinsOpacity, {
           toValue: 0,
-          duration: 400,
+          duration: 280,
           useNativeDriver: true,
         }),
         Animated.timing(indiaMapOpacity, {
           toValue: 0,
-          duration: 500,
+          duration: 320,
           useNativeDriver: true,
         }),
       ]).start();
       const targetCity = cityRef.current;
       // animateToRegion is the most reliable way to settle the camera on all devices.
-      mapRef.current?.animateToRegion(regionForCity(targetCity), 650);
+      mapRef.current?.animateToRegion(regionForCity(targetCity), 500);
       if (targetCity === "All cities" && visibleRef.current.length > 0) {
         later(() => {
           mapRef.current?.fitToCoordinates(
@@ -331,18 +330,18 @@ export function ExploreScreen({ navigation, route }: Props) {
       }
       Animated.timing(realPinsOpacity, {
         toValue: 1,
-        duration: 420,
-        delay: 180,
+        duration: 350,
+        delay: 100,
         useNativeDriver: true,
       }).start();
       Animated.timing(uiOpacity, {
         toValue: 1,
-        duration: 420,
+        duration: 350,
         useNativeDriver: true,
       }).start();
-    }, 6500);
+    }, 2900);
 
-    later(finishIntro, 7000);
+    later(finishIntro, 3300);
   };
 
   useEffect(() => {
@@ -513,7 +512,7 @@ export function ExploreScreen({ navigation, route }: Props) {
           />
           <Animated.View style={[styles.introCaption, { opacity: globeOpacity }]}>
             <Text style={styles.introCaptionText}>EXPLORE INDIA</Text>
-            <Text style={styles.introCaptionSub}>Finding properties near you… · v15</Text>
+            <Text style={styles.introCaptionSub}>Finding properties near you… · v16</Text>
           </Animated.View>
           <Pressable
             onPress={finishIntro}
