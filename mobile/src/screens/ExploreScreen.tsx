@@ -21,6 +21,7 @@ import {
   ChevronRight,
   Layers,
   LocateFixed,
+  Map as MapIcon,
   MapPin,
   Navigation,
   RotateCcw,
@@ -32,6 +33,7 @@ import { EmptyState } from "../components/EmptyState";
 import { IndiaIntroMap } from "../components/IndiaIntroMap";
 import { LocationSheet } from "../components/LocationSheet";
 import { Chip } from "../components/Pills";
+import { CustomExploreMap } from "../components/CustomExploreMap";
 import { CITIES, PROPERTY_TYPES, propertyTypeShort } from "../constants/catalog";
 import { colors, radii, shadow, spacing } from "../constants/theme";
 import { useAuth } from "../context/AuthContext";
@@ -120,6 +122,7 @@ export function ExploreScreen({ navigation, route }: Props) {
   const [type, setType] = useState<PropertyType | "all">("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [satellite, setSatellite] = useState(false);
+  const [useCustomMap, setUseCustomMap] = useState(true);
   const [introActive, setIntroActive] = useState(false);
   const [introPhase, setIntroPhase] = useState<IntroPhase>("globe");
 
@@ -219,7 +222,7 @@ export function ExploreScreen({ navigation, route }: Props) {
     setSelectedId(null);
 
     globeOpacity.setValue(0);
-    globeScale.setValue(1);
+    globeScale.setValue(0.85);
     globeSpin.setValue(0);
     introPinsOpacity.setValue(0);
     indiaMapOpacity.setValue(0);
@@ -230,51 +233,51 @@ export function ExploreScreen({ navigation, route }: Props) {
     Animated.parallel([
       Animated.timing(globeOpacity, {
         toValue: 1,
-        duration: 300,
+        duration: 400,
         useNativeDriver: true,
       }),
-      Animated.timing(globeSpin, {
+      Animated.timing(globeScale, {
         toValue: 1,
-        duration: 1100,
-        easing: Easing.inOut(Easing.quad),
+        duration: 2400,
+        easing: Easing.out(Easing.quad),
         useNativeDriver: true,
       }),
     ]).start();
 
-    // Hold the full Earth for ~1.1s, then dive toward India.
+    // Hold the full Earth for ~2.5s, then dive toward India.
     later(() => {
       setIntroPhase("india");
       Animated.parallel([
         Animated.timing(globeOpacity, {
           toValue: 0,
-          duration: 700,
+          duration: 800,
           easing: Easing.in(Easing.quad),
           useNativeDriver: true,
         }),
         Animated.timing(globeScale, {
           toValue: 2.6,
-          duration: 750,
+          duration: 900,
           easing: Easing.in(Easing.cubic),
           useNativeDriver: true,
         }),
         Animated.timing(indiaMapOpacity, {
           toValue: 1,
-          duration: 550,
+          duration: 700,
           useNativeDriver: true,
         }),
       ]).start();
-      mapRef.current?.animateCamera(INDIA_CAMERA, { duration: 950 });
-    }, 1100);
+      mapRef.current?.animateCamera(INDIA_CAMERA, { duration: 1000 });
+    }, 2500);
 
     // Red pins pop in across India and stay visible long enough to read.
     later(() => {
       setIntroPhase("pins");
       Animated.timing(introPinsOpacity, {
         toValue: 1,
-        duration: 300,
+        duration: 350,
         useNativeDriver: true,
       }).start();
-    }, 1900);
+    }, 3200);
 
     // Fade the intro map out; real listing locations take over.
     later(() => {
@@ -282,12 +285,12 @@ export function ExploreScreen({ navigation, route }: Props) {
       Animated.parallel([
         Animated.timing(introPinsOpacity, {
           toValue: 0,
-          duration: 350,
+          duration: 400,
           useNativeDriver: true,
         }),
         Animated.timing(indiaMapOpacity, {
           toValue: 0,
-          duration: 450,
+          duration: 500,
           useNativeDriver: true,
         }),
       ]).start();
@@ -319,9 +322,9 @@ export function ExploreScreen({ navigation, route }: Props) {
         duration: 420,
         useNativeDriver: true,
       }).start();
-    }, 3200);
+    }, 6500);
 
-    later(finishIntro, 3700);
+    later(finishIntro, 7000);
   };
 
   useEffect(() => {
@@ -474,6 +477,14 @@ export function ExploreScreen({ navigation, route }: Props) {
         <IndiaIntroMap opacity={indiaMapOpacity} />
       ) : null}
 
+      {!introActive && showRealPins && useCustomMap ? (
+        <CustomExploreMap
+          properties={visible}
+          selectedId={selectedId}
+          onSelect={focusProperty}
+        />
+      ) : null}
+
       {introActive ? (
         <View style={styles.introLayer} pointerEvents="auto">
           {/* NASA public-domain Earth imagery, bundled locally so the intro
@@ -492,7 +503,7 @@ export function ExploreScreen({ navigation, route }: Props) {
           />
           <Animated.View style={[styles.introCaption, { opacity: globeOpacity }]}>
             <Text style={styles.introCaptionText}>EXPLORE INDIA</Text>
-            <Text style={styles.introCaptionSub}>Finding properties near you…</Text>
+            <Text style={styles.introCaptionSub}>Finding properties near you… · v5</Text>
           </Animated.View>
           <Pressable
             onPress={finishIntro}
@@ -577,6 +588,14 @@ export function ExploreScreen({ navigation, route }: Props) {
           accessibilityLabel="Replay the map intro"
         >
           <RotateCcw size={18} color={colors.ink} strokeWidth={2.1} />
+        </Pressable>
+        <Pressable
+          onPress={() => setUseCustomMap((current) => !current)}
+          style={styles.control}
+          accessibilityRole="button"
+          accessibilityLabel="Toggle built-in map view"
+        >
+          <MapIcon size={18} color={useCustomMap ? colors.primary : colors.ink} strokeWidth={2.1} />
         </Pressable>
       </Animated.View>
 
