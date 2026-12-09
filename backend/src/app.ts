@@ -5,7 +5,7 @@ import helmet from 'helmet';
 import config from './config';
 import { generalLimiter } from './middleware/rateLimit';
 
-import authRouter from './routes/auth';
+import authRouter, { profileCompatRouter } from './routes/auth';
 import listingsRouter from './routes/listings';
 import favoritesRouter from './routes/favorites';
 import paymentsRouter, { webhookHandler } from './routes/payments';
@@ -27,6 +27,7 @@ app.get('/health', (_req, res) => {
 });
 
 app.use('/auth', authRouter);
+app.use(profileCompatRouter); // GET /profile alias used by the mobile app
 app.use('/listings', listingsRouter);
 app.use('/favorites', favoritesRouter);
 app.use('/', paymentsRouter); // exposes /listings/:id/submit, /payments/verify, /payments/history

@@ -307,7 +307,9 @@ export async function startListingCheckout(propertyId: string): Promise<Checkout
   const data = await apiFetch<Record<string, unknown>>(`/listings/${propertyId}/submit`, {
     method: "POST",
   });
-  if (data.already_paid === true) return { mode: "already_paid", propertyId };
+  if (data.mode === "already_paid" || data.already_paid === true) {
+    return { mode: "already_paid", propertyId };
+  }
   if (data.mode === "free") return { mode: "free", propertyId };
   return {
     mode: "razorpay",

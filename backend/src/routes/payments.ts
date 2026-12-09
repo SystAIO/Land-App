@@ -75,6 +75,19 @@ router.post(
       return res.status(403).json({ error: 'This property does not belong to you.' });
     }
     if (txResult.status === 409) {
+      const { rows: paidRows } = await query(
+        `SELECT 1 FROM payments
+          WHERE property_id = $1 AND user_id = $2 AND status = 'paid'
+          LIMIT 1`,
+        [req.params.id, req.user!.id]
+      );
+      if (paidRows.length > 0) {
+        return res.json({
+          mode: 'already_paid',
+          already_paid: true,
+          propertyId: req.params.id,
+        });
+      }
       return res.status(409).json({ error: 'This property has already been submitted.' });
     }
 

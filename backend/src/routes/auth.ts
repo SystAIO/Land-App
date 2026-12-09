@@ -164,19 +164,21 @@ router.post(
   })
 );
 
-// GET /profile — current user
-router.get(
-  '/profile',
-  authMiddleware,
-  asyncHandler(async (req: AuthedRequest, res) => {
-    const { rows } = await query<ProfileRow>(
-      `SELECT ${SELECT_PROFILE} FROM profiles WHERE id = $1`,
-      [req.user!.id]
-    );
-    if (rows.length === 0) return res.status(404).json({ error: 'Profile not found.' });
-    return res.json({ profile: publicProfile(rows[0]) });
-  })
-);
+const getProfile = asyncHandler(async (req: AuthedRequest, res) => {
+  const { rows } = await query<ProfileRow>(
+    `SELECT ${SELECT_PROFILE} FROM profiles WHERE id = $1`,
+    [req.user!.id]
+  );
+  if (rows.length === 0) return res.status(404).json({ error: 'Profile not found.' });
+  return res.json({ profile: publicProfile(rows[0]) });
+});
+
+// GET /auth/profile — current user
+router.get('/profile', authMiddleware, getProfile);
+
+// The mobile app calls GET /profile, so expose the same handler at the root too.
+export const profileCompatRouter = Router();
+profileCompatRouter.get('/profile', authMiddleware, getProfile);
 
 // POST /auth/save-profile — finish onboarding (name + account type)
 router.post(
