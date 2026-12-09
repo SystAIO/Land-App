@@ -1,6 +1,8 @@
 import { MAP_PROVIDER } from "../constants/mapStyle";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Animated,
+  Easing,
   Image,
   Pressable,
   ScrollView,
@@ -20,7 +22,7 @@ import {
   Layers,
   LocateFixed,
   MapPin,
-  Navigation,
+  RotateCcw,
   SearchX,
   X,
 } from "lucide-react-native";
@@ -40,16 +42,111 @@ type Props = CompositeScreenProps<
   NativeStackScreenProps<RootStackParamList>
 >;
 
+type IntroPhase = "globe" | "india" | "pins" | "reveal" | "done";
+
+const WORLD_CAMERA = {
+  center: { latitude: 22, longitude: 78 },
+  zoom: 2,
+  altitude: 1_200_000,
+  pitch: 0,
+  heading: 0,
+};
+
+const INDIA_CAMERA = {
+  center: { latitude: 21.5, longitude: 79 },
+  zoom: 4.2,
+  altitude: 480_000,
+  pitch: 45,
+  heading: 0,
+};
+
+const cameraForRegion = (region: {
+  latitude: number;
+  longitude: number;
+  latitudeDelta: number;
+  longitudeDelta: number;
+}) => ({
+  center: { latitude: region.latitude, longitude: region.longitude },
+  zoom: Math.max(2, Math.min(18, Math.log2(360 / Math.max(region.longitudeDelta, 0.001)))),
+  altitude: 1000,
+  pitch: 0,
+  heading: 0,
+});
+
+const INTRO_PINS = [
+  { latitude: 28.61, longitude: 77.21 },
+  { latitude: 26.91, longitude: 75.79 },
+  { latitude: 26.85, longitude: 80.95 },
+  { latitude: 25.59, longitude: 85.14 },
+  { latitude: 25.24, longitude: 86.98 },
+  { latitude: 22.57, longitude: 88.36 },
+  { latitude: 21.15, longitude: 79.09 },
+  { latitude: 23.26, longitude: 77.4 },
+  { latitude: 19.08, longitude: 72.88 },
+  { latitude: 18.52, longitude: 73.86 },
+  { latitude: 23.02, longitude: 72.57 },
+  { latitude: 17.39, longitude: 78.49 },
+  { latitude: 13.08, longitude: 80.27 },
+  { latitude: 12.97, longitude: 77.59 },
+  { latitude: 9.93, longitude: 76.27 },
+  { latitude: 26.14, longitude: 91.74 },
+];
+
+/** Set once per app launch so returning to the tab is fast. */
+let introPlayedThisLaunch = false;
+
+function IntroPin({ delay, opacity }: { delay: number; opacity: Animated.Value }) {
+  const scale = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const animation = Animated.timing(scale, {
+      toValue: 1,
+      duration: 260,
+      delay,
+      easing: Easing.out(Easing.back(1.5)),
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [delay, scale]);
+
+  return (
+    <Animated.View style={[styles.introPinWrap, { opacity, transform: [{ scale }] }]}>
+      <View style={styles.introPinRing} />
+      <View style={styles.introPinCore} />
+    </Animated.View>
+  );
+}
+
 export function ExploreScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
   const { properties, loading } = useListings();
   const mapRef = useRef<MapView | null>(null);
 
+  const [mapReady, setMapReady] = useState(false);
   const [city, setCity] = useState(route.params?.city ?? "Pune");
   const [citySheet, setCitySheet] = useState(false);
   const [type, setType] = useState<PropertyType | "all">("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [satellite, setSatellite] = useState(false);
+  const [introActive, setIntroActive] = useState(false);
+  const [introPhase, setIntroPhase] = useState<IntroPhase>("globe");
+  const [sheetCollapsed, setSheetCollapsed] = useState(false);
+
+  const introStarted = useRef(false);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  const globeOpacity = useRef(new Animated.Value(1)).current;
+  const globeScale = useRef(new Animated.Value(1.35)).current;
+  const globeSpin = useRef(new Animated.Value(0)).current;
+  const introPinsOpacity = useRef(new Animated.Value(0)).current;
+  const realPinsOpacity = useRef(new Animated.Value(0)).current;
+  const uiOpacity = useRef(new Animated.Value(1)).current;
+  const sheetSlide = useRef(new Animated.Value(1)).current;
+  const globeRotation = globeSpin.interpolate({
+    inputRange: [0, 1],
+    outputRange: ["0deg", "12deg"],
+  });
 
   useEffect(() => {
     if (route.params?.city) setCity(route.params.city);
@@ -66,12 +163,172 @@ export function ExploreScreen({ navigation, route }: Props) {
 
   const selected = visible.find((property) => property.id === selectedId) ?? null;
 
-  const regionForCity = () => ({
-    latitude: cityEntry.latitude,
-    longitude: cityEntry.longitude,
-    latitudeDelta: 0.1,
-    longitudeDelta: 0.1,
-  });
+  // runIntro captures these refs so a late data load never changes the sequence.
+  const cityRef = useRef(city);
+  cityRef.current = city;
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+
+  const regionForCity = (targetCity = city) => {
+    if (targetCity === "All cities") {
+      return { latitude: 21.5, longitude: 79, latitudeDelta: 18, longitudeDelta: 18 };
+    }
+    const entry = CITIES.find((item) => item.city === targetCity) ?? CITIES[0];
+    return {
+      latitude: entry.latitude,
+      longitude: entry.longitude,
+      latitudeDelta: 0.1,
+      longitudeDelta: 0.1,
+    };
+  };
+
+  const later = (fn: () => void, ms: number) => {
+    timers.current.push(setTimeout(fn, ms));
+  };
+
+  const clearTimers = () => {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
+  };
+
+  const finishIntro = () => {
+    clearTimers();
+    globeOpacity.setValue(0);
+    introPinsOpacity.setValue(0);
+    realPinsOpacity.setValue(1);
+    uiOpacity.setValue(1);
+    sheetSlide.setValue(0);
+    setSheetCollapsed(false);
+    mapRef.current?.animateCamera(cameraForRegion(regionForCity(cityRef.current)), {
+      duration: 400,
+    });
+    setIntroPhase("done");
+    setIntroActive(false);
+  };
+
+  const runIntro = () => {
+    clearTimers();
+    introStarted.current = true;
+    introPlayedThisLaunch = true;
+    setIntroActive(true);
+    setIntroPhase("globe");
+    setSelectedId(null);
+
+    globeOpacity.setValue(1);
+    globeScale.setValue(1.35);
+    globeSpin.setValue(0);
+    introPinsOpacity.setValue(0);
+    realPinsOpacity.setValue(0);
+    uiOpacity.setValue(0);
+    sheetSlide.setValue(1);
+    setSheetCollapsed(false);
+    mapRef.current?.setCamera(WORLD_CAMERA);
+
+    Animated.parallel([
+      Animated.timing(globeScale, {
+        toValue: 1,
+        duration: 650,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(globeSpin, {
+        toValue: 1,
+        duration: 1500,
+        easing: Easing.inOut(Easing.quad),
+        useNativeDriver: true,
+      }),
+    ]).start();
+
+    // Globe → India: the globe zooms away as the map camera dives in.
+    later(() => {
+      setIntroPhase("india");
+      Animated.parallel([
+        Animated.timing(globeOpacity, {
+          toValue: 0,
+          duration: 520,
+          easing: Easing.in(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.timing(globeScale, {
+          toValue: 2.8,
+          duration: 620,
+          easing: Easing.in(Easing.cubic),
+          useNativeDriver: true,
+        }),
+      ]).start();
+      mapRef.current?.animateCamera(INDIA_CAMERA, { duration: 950 });
+    }, 700);
+
+    // Red pins pop in across India.
+    later(() => {
+      setIntroPhase("pins");
+      Animated.timing(introPinsOpacity, {
+        toValue: 1,
+        duration: 260,
+        useNativeDriver: true,
+      }).start();
+    }, 1500);
+
+    // Red pins fade out; real listing locations take over.
+    later(() => {
+      setIntroPhase("reveal");
+      Animated.timing(introPinsOpacity, {
+        toValue: 0,
+        duration: 320,
+        useNativeDriver: true,
+      }).start();
+      const targetCity = cityRef.current;
+      mapRef.current?.animateCamera(cameraForRegion(regionForCity(targetCity)), {
+        duration: 650,
+      });
+      Animated.timing(sheetSlide, {
+        toValue: 0,
+        duration: 420,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start();
+      if (targetCity === "All cities" && visibleRef.current.length > 0) {
+        later(() => {
+          mapRef.current?.fitToCoordinates(
+            visibleRef.current.map((property) => ({
+              latitude: property.latitude,
+              longitude: property.longitude,
+            })),
+            {
+              edgePadding: { top: 170, right: 60, bottom: 250, left: 60 },
+              animated: true,
+            }
+          );
+        }, 120);
+      }
+      Animated.timing(realPinsOpacity, {
+        toValue: 1,
+        duration: 380,
+        delay: 180,
+        useNativeDriver: true,
+      }).start();
+      Animated.timing(uiOpacity, {
+        toValue: 1,
+        duration: 420,
+        useNativeDriver: true,
+      }).start();
+    }, 2550);
+
+    later(finishIntro, 3000);
+  };
+
+  useEffect(() => {
+    if (!mapReady || introStarted.current || introPlayedThisLaunch) return;
+    runIntro();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapReady]);
+
+  useEffect(
+    () => () => {
+      clearTimers();
+    },
+    []
+  );
 
   useEffect(() => {
     mapRef.current?.animateToRegion(regionForCity(), 350);
@@ -94,48 +351,80 @@ export function ExploreScreen({ navigation, route }: Props) {
     );
   };
 
+  const toggleSheet = () => {
+    const next = !sheetCollapsed;
+    setSheetCollapsed(next);
+    Animated.timing(sheetSlide, {
+      toValue: next ? 1 : 0,
+      duration: 260,
+      easing: Easing.inOut(Easing.quad),
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const showRealPins = introPhase === "reveal" || introPhase === "done";
+
   return (
     <View style={styles.root}>
       <StatusBar style={satellite ? "light" : "dark"} />
       <MapView
-provider={MAP_PROVIDER}
-                ref={mapRef}
+        provider={MAP_PROVIDER}
+        ref={mapRef}
         style={StyleSheet.absoluteFill}
         initialRegion={regionForCity()}
-        mapType={satellite ? "satellite" : "standard"}
+        mapType={introActive || satellite ? "satellite" : "standard"}
         showsCompass={false}
         showsMyLocationButton={false}
         showsUserLocation={false}
         toolbarEnabled={false}
+        scrollEnabled={!introActive}
+        zoomEnabled={!introActive}
+        onMapReady={() => setMapReady(true)}
         onPress={() => setSelectedId(null)}
       >
-        {visible.map((property) => {
-          const active = property.id === selectedId;
-          return (
-            <Marker
-              key={property.id}
-              coordinate={{
-                latitude: property.latitude,
-                longitude: property.longitude,
-              }}
-              onPress={() => focusProperty(property.id)}
-              anchor={{ x: 0.5, y: 1 }}
-              tracksViewChanges
-            >
-              <View style={styles.pinWrap}>
-                <View style={[styles.pin, active && styles.pinActive]}>
-                  <Text style={[styles.pinText, active && styles.pinTextActive]}>
-                    {formatShortPrice(property.price)}
-                  </Text>
-                  {property.listing_type === "rent" ? (
-                    <Text style={[styles.pinRent, active && styles.pinTextActive]}>/mo</Text>
-                  ) : null}
-                </View>
-                <View style={[styles.pinCaret, active && styles.pinCaretActive]} />
-              </View>
-            </Marker>
-          );
-        })}
+        {introPhase === "pins" || introPhase === "reveal"
+          ? INTRO_PINS.map((pin, index) => (
+              <Marker
+                key={`intro-pin-${index}`}
+                coordinate={pin}
+                anchor={{ x: 0.5, y: 1 }}
+                tracksViewChanges
+              >
+                <IntroPin delay={index * 55} opacity={introPinsOpacity} />
+              </Marker>
+            ))
+          : null}
+        {showRealPins
+          ? visible.map((property) => {
+              const active = property.id === selectedId;
+              return (
+                <Marker
+                  key={property.id}
+                  coordinate={{
+                    latitude: property.latitude,
+                    longitude: property.longitude,
+                  }}
+                  onPress={() => focusProperty(property.id)}
+                  anchor={{ x: 0.5, y: 1 }}
+                  tracksViewChanges
+                >
+                  <Animated.View style={{ opacity: realPinsOpacity }}>
+                    <View style={styles.pinWrap}>
+                      <View style={[styles.pin, active && styles.pinActive]}>
+                        <Text style={[styles.pinText, active && styles.pinTextActive]}>
+                          {formatShortPrice(property.price)}
+                        </Text>
+                        {property.listing_type === "rent" ? (
+                          <Text style={[styles.pinRent, active && styles.pinTextActive]}>/mo</Text>
+                        ) : null}
+                      </View>
+                      <View style={[styles.pinCaret, active && styles.pinCaretActive]} />
+                    </View>
+                  </Animated.View>
+                </Marker>
+              );
+            })
+          : null}
         {selected && selected.boundary.length >= 3 ? (
           <Polygon
             coordinates={selected.boundary}
@@ -154,7 +443,41 @@ provider={MAP_PROVIDER}
         ) : null}
       </MapView>
 
-      <View style={[styles.top, { top: insets.top + 8 }]} pointerEvents="box-none">
+      {introActive ? (
+        <View style={styles.introLayer} pointerEvents="auto">
+          {/* NASA public-domain Earth imagery, bundled locally so the intro
+              works offline and never consumes Google Maps API calls. */}
+          <Animated.Image
+            source={require("../../assets/earth-globe.png")}
+            resizeMode="cover"
+            style={[
+              StyleSheet.absoluteFill,
+              styles.globe,
+              {
+                opacity: globeOpacity,
+                transform: [{ scale: globeScale }, { rotate: globeRotation }],
+              },
+            ]}
+          />
+          <Animated.View style={[styles.introCaption, { opacity: globeOpacity }]}>
+            <Text style={styles.introCaptionText}>EXPLORE INDIA</Text>
+            <Text style={styles.introCaptionSub}>Finding properties near you…</Text>
+          </Animated.View>
+          <Pressable
+            onPress={finishIntro}
+            style={[styles.skipButton, { top: insets.top + 12 }]}
+            accessibilityRole="button"
+            accessibilityLabel="Skip intro"
+          >
+            <Text style={styles.skipText}>Skip</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      <Animated.View
+        style={[styles.top, { top: insets.top + 8, opacity: uiOpacity }]}
+        pointerEvents={introActive ? "none" : "box-none"}
+      >
         <View style={styles.topRow}>
           <Pressable
             onPress={() => setCitySheet(true)}
@@ -191,9 +514,12 @@ provider={MAP_PROVIDER}
             />
           ))}
         </ScrollView>
-      </View>
+      </Animated.View>
 
-      <View style={[styles.controls, { top: insets.top + 126 }]}>
+      <Animated.View
+        style={[styles.controls, { top: insets.top + 126, opacity: uiOpacity }]}
+        pointerEvents={introActive ? "none" : "auto"}
+      >
         <Pressable
           onPress={() => {
             mapRef.current?.animateToRegion(regionForCity(), 350);
@@ -213,9 +539,17 @@ provider={MAP_PROVIDER}
         >
           <Layers size={19} color={satellite ? colors.primary : colors.ink} strokeWidth={2.1} />
         </Pressable>
-      </View>
+        <Pressable
+          onPress={runIntro}
+          style={styles.control}
+          accessibilityRole="button"
+          accessibilityLabel="Replay the map intro"
+        >
+          <RotateCcw size={18} color={colors.ink} strokeWidth={2.1} />
+        </Pressable>
+      </Animated.View>
 
-      {!loading && visible.length === 0 ? (
+      {!introActive && !loading && visible.length === 0 ? (
         <View style={styles.emptyOverlay}>
           <View style={styles.emptyCard}>
             <EmptyState
@@ -236,7 +570,10 @@ provider={MAP_PROVIDER}
       {selected ? (
         <Pressable
           onPress={() => navigation.navigate("PropertyDetail", { id: selected.id })}
-          style={styles.selectedCard}
+          style={[
+            styles.selectedCard,
+            { bottom: showRealPins && !sheetCollapsed ? 356 : spacing.lg },
+          ]}
           accessibilityRole="button"
           accessibilityLabel={`Open ${selected.title}`}
         >
@@ -282,14 +619,68 @@ provider={MAP_PROVIDER}
             </View>
           </View>
         </Pressable>
-      ) : (
-        <View style={styles.hintWrap} pointerEvents="none">
-          <View style={styles.hint}>
-            <Navigation size={13} color={colors.white} />
-            <Text style={styles.hintText}>Tap a price pin to preview the property</Text>
+      ) : showRealPins && visible.length > 0 ? (
+        <Animated.View
+          style={[
+            styles.sheet,
+            {
+              transform: [
+                {
+                  translateY: sheetSlide.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0, 360],
+                  }),
+                },
+              ],
+            },
+          ]}
+        >
+          <View style={styles.sheetHandle} />
+          <View style={styles.sheetHeader}>
+            <View>
+              <Text style={styles.sheetTitle}>Properties in India</Text>
+              <Text style={styles.sheetSub}>{visible.length} listed locations on the map</Text>
+            </View>
+            <Pressable
+              onPress={toggleSheet}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={sheetCollapsed ? "Show listings" : "Hide listings"}
+            >
+              <Text style={styles.sheetToggle}>{sheetCollapsed ? "Show" : "Hide"}</Text>
+            </Pressable>
           </View>
-        </View>
-      )}
+          <ScrollView style={styles.sheetList} showsVerticalScrollIndicator={false}>
+            {visible.map((property) => (
+              <Pressable
+                key={`card-${property.id}`}
+                onPress={() => navigation.navigate("PropertyDetail", { id: property.id })}
+                style={styles.sheetCard}
+                accessibilityRole="button"
+                accessibilityLabel={`Open ${property.title}`}
+              >
+                <Image source={{ uri: property.images[0] }} style={styles.sheetImage} />
+                <View style={styles.sheetBody}>
+                  <Text style={styles.sheetCardTitle} numberOfLines={1}>
+                    {property.title}
+                  </Text>
+                  <Text style={styles.sheetCardLoc} numberOfLines={1}>
+                    {property.locality}, {property.city}
+                  </Text>
+                  <View style={styles.sheetCardMeta}>
+                    <Text style={styles.sheetPrice}>
+                      {formatShortPrice(property.price)}
+                      {property.listing_type === "rent" ? "/mo" : ""}
+                    </Text>
+                    <Text style={styles.sheetType}>{propertyTypeShort(property.property_type)}</Text>
+                  </View>
+                </View>
+                <ChevronRight size={14} color={colors.faint} strokeWidth={2.4} />
+              </Pressable>
+            ))}
+          </ScrollView>
+        </Animated.View>
+      ) : null}
 
       <LocationSheet
         visible={citySheet}
@@ -307,13 +698,82 @@ provider={MAP_PROVIDER}
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: colors.canvasDeep,
+    backgroundColor: colors.primaryDeep,
+  },
+  introLayer: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: colors.primaryDeep,
+    zIndex: 10,
+  },
+  globe: {
+    backgroundColor: colors.primaryDeep,
+  },
+  introCaption: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 68,
+    alignItems: "center",
+    gap: 5,
+  },
+  introCaptionText: {
+    fontSize: 22,
+    fontWeight: "900",
+    letterSpacing: 4,
+    color: colors.white,
+    textShadowColor: "rgba(0,0,0,0.55)",
+    textShadowRadius: 8,
+  },
+  introCaptionSub: {
+    fontSize: 11,
+    fontWeight: "600",
+    letterSpacing: 0.4,
+    color: "rgba(255,255,255,0.82)",
+  },
+  skipButton: {
+    position: "absolute",
+    right: spacing.lg,
+    backgroundColor: "rgba(10,27,46,0.55)",
+    borderRadius: radii.pill,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.25)",
+  },
+  skipText: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: colors.white,
+  },
+  introPinWrap: {
+    width: 34,
+    height: 34,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  introPinCore: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: "#E5484D",
+    borderWidth: 2,
+    borderColor: colors.white,
+    ...shadow.raised,
+  },
+  introPinRing: {
+    position: "absolute",
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: "rgba(229,72,77,0.55)",
   },
   top: {
     position: "absolute",
     left: spacing.lg,
     right: spacing.lg,
     gap: 10,
+    zIndex: 4,
   },
   topRow: {
     flexDirection: "row",
@@ -366,6 +826,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     right: spacing.lg,
     gap: 9,
+    zIndex: 4,
   },
   control: {
     width: 42,
@@ -433,6 +894,7 @@ const styles = StyleSheet.create({
     right: spacing.xl,
     top: "32%",
     alignItems: "center",
+    zIndex: 4,
   },
   emptyCard: {
     backgroundColor: colors.white,
@@ -440,6 +902,95 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     ...shadow.raised,
     width: "100%",
+  },
+  sheet: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 352,
+    backgroundColor: colors.white,
+    borderTopLeftRadius: radii.xl,
+    borderTopRightRadius: radii.xl,
+    paddingHorizontal: spacing.lg,
+    paddingTop: 8,
+    zIndex: 6,
+    ...shadow.raised,
+  },
+  sheetHandle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.line,
+    alignSelf: "center",
+    marginBottom: 9,
+  },
+  sheetHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 6,
+  },
+  sheetTitle: {
+    fontSize: 14,
+    fontWeight: "900",
+    color: colors.ink,
+  },
+  sheetSub: {
+    fontSize: 10,
+    color: colors.muted,
+    marginTop: 1,
+  },
+  sheetToggle: {
+    fontSize: 10.5,
+    fontWeight: "900",
+    color: colors.primary,
+  },
+  sheetList: {
+    flex: 1,
+  },
+  sheetCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.lineSoft,
+  },
+  sheetImage: {
+    width: 54,
+    height: 54,
+    borderRadius: 8,
+    backgroundColor: colors.canvasDeep,
+  },
+  sheetBody: {
+    flex: 1,
+    gap: 3,
+  },
+  sheetCardTitle: {
+    fontSize: 12,
+    fontWeight: "900",
+    color: colors.ink,
+  },
+  sheetCardLoc: {
+    fontSize: 10,
+    color: colors.muted,
+  },
+  sheetCardMeta: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  sheetPrice: {
+    fontSize: 11.5,
+    fontWeight: "900",
+    color: colors.primary,
+  },
+  sheetType: {
+    fontSize: 9,
+    fontWeight: "700",
+    color: colors.faint,
   },
   selectedCard: {
     position: "absolute",
@@ -451,6 +1002,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.xl,
     overflow: "hidden",
     minHeight: 122,
+    zIndex: 5,
     ...shadow.raised,
   },
   selectedImage: {
@@ -527,27 +1079,5 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     alignItems: "center",
     justifyContent: "center",
-  },
-  hintWrap: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: spacing.xl,
-    alignItems: "center",
-  },
-  hint: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: "rgba(24,25,28,0.86)",
-    borderRadius: radii.pill,
-    paddingHorizontal: 13,
-    paddingVertical: 9,
-    ...shadow.soft,
-  },
-  hintText: {
-    fontSize: 10,
-    color: colors.white,
-    fontWeight: "600",
   },
 });

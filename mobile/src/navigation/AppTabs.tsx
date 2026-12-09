@@ -31,7 +31,7 @@ export function AppTabs() {
 
   return (
     <Tab.Navigator
-      initialRouteName="Home"
+      initialRouteName="Explore"
       tabBar={(props) => <AppTabBar {...props} />}
       screenOptions={{
         headerShown: false,
@@ -39,8 +39,8 @@ export function AppTabs() {
         sceneStyle: { backgroundColor: colors.canvas },
       }}
     >
-      <Tab.Screen name="Home" component={HomeScreen} options={{ title: "Home" }} />
       <Tab.Screen name="Explore" component={ExploreScreen} options={{ title: "Explore" }} />
+      <Tab.Screen name="Home" component={HomeScreen} options={{ title: "Home" }} />
       <Tab.Screen
         name="Listings"
         component={isBrowse ? BrowseOnlyScreen : MyListingsScreen}
