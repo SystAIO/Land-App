@@ -515,7 +515,7 @@ export function ExploreScreen({ navigation, route }: Props) {
           />
           <Animated.View style={[styles.introCaption, { opacity: globeOpacity }]}>
             <Text style={styles.introCaptionText}>EXPLORE INDIA</Text>
-            <Text style={styles.introCaptionSub}>Finding properties near you… · v5</Text>
+            <Text style={styles.introCaptionSub}>Finding properties near you… · v6</Text>
           </Animated.View>
           <Pressable
             onPress={finishIntro}
