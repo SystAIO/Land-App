@@ -88,10 +88,11 @@ the Supabase SQL editor or via `psql`. `backend/db/reset.sql` wipes all app data
 - `ExploreScreen` plays a one-per-launch Google-Earth-style intro (full NASA Earth image held
   ~2.5s → satellite camera zoom to India → SVG India outline + red pins → price pins), with a
   `v5` marker in the caption so a stale bundle is easy to spot. After the intro a built-in SVG
-  map (`components/CustomExploreMap.tsx`) is a toggleable fallback. The globe no longer scales
-  while fading, so it stays fully visible. After the intro the native map uses OpenStreetMap
-  tiles via `UrlTile` (Esri imagery for satellite) instead of the broken Google tile layer.
-  Every visible listing with a boundary is
+  map (`components/CustomExploreMap.tsx`) is now the **default**: it renders a bundled OSM tile
+  image of India (`assets/india-map.png`) with projected price pins and boundaries, so the
+  screen never depends on native Google tiles. The fourth control toggles to the native map.
+  The globe no longer scales while fading, so it stays fully visible. Every visible listing
+  with a boundary is
   drawn as a filled polygon + dashed outline. The seller's own non-approved listings are
   merged in (gold pins labelled Draft/Pending) so they see their drawn area before approval.
 - Big files to know: `screens/ListPropertyScreen.tsx` (~70 KB, 4-step wizard),

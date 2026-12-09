@@ -1,26 +1,31 @@
 import React from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import { Circle, Polygon, Polyline, Svg, Text as SvgText } from "react-native-svg";
+import { Dimensions, Image, Pressable, StyleSheet, View } from "react-native";
+import { Circle, Polyline, Svg, Text as SvgText } from "react-native-svg";
 
 import type { Property } from "../types";
 import { formatShortPrice } from "../utils/format";
 
-const INDIA_OUTLINE: [number, number][] = [
-  [35.6, 74.5], [35.6, 78.5], [33.0, 79.5], [32.5, 80.5], [30.5, 80.0],
-  [29.0, 81.5], [28.5, 83.5], [28.0, 86.0], [27.5, 88.5], [27.0, 91.0],
-  [28.0, 94.0], [27.5, 96.5], [26.0, 97.0], [25.0, 95.0], [24.0, 92.5],
-  [23.5, 90.0], [22.0, 89.0], [21.0, 88.5], [20.0, 87.0], [19.0, 85.0],
-  [18.0, 83.0], [16.0, 81.0], [14.0, 80.0], [12.0, 79.5], [10.0, 78.5],
-  [8.1, 77.5], [9.5, 76.0], [11.0, 75.5], [13.0, 74.5], [15.0, 73.5],
-  [17.0, 73.0], [19.0, 72.5], [21.0, 71.0], [22.5, 70.0], [23.5, 68.5],
-  [24.5, 69.5], [25.5, 71.5], [27.0, 73.0], [28.5, 74.0], [30.0, 74.5],
-  [32.0, 74.5], [34.0, 74.0],
-];
+// The bundled image is stitched from OSM tiles at zoom 5, x=21..24, y=12..15.
+const ZOOM = 5;
+const MIN_X = 21;
+const MIN_Y = 12;
+const TILE = 256;
+const IMAGE_SIZE = 1024;
 
-const toX = (lng: number) => ((lng - 67) / 31) * 1000;
-const toY = (lat: number) => ((36.5 - lat) / 29) * 1000;
-const asPoints = (points: { latitude: number; longitude: number }[]) =>
-  points.map((p) => `${toX(p.longitude)},${toY(p.latitude)}`).join(" ");
+function toPixel(latitude: number, longitude: number) {
+  const n = Math.pow(2, ZOOM);
+  const x = ((longitude + 180) / 360) * n * TILE - MIN_X * TILE;
+  const latRad = (latitude * Math.PI) / 180;
+  const y =
+    ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n * TILE -
+    MIN_Y * TILE;
+  return { x, y };
+}
+
+const screen = Dimensions.get("window");
+const displaySize = Math.max(screen.width, screen.height);
+const offsetX = (screen.width - displaySize) / 2;
+const scale = displaySize / IMAGE_SIZE;
 
 export function CustomExploreMap({
   properties,
@@ -31,28 +36,45 @@ export function CustomExploreMap({
   selectedId: string | null;
   onSelect: (id: string) => void;
 }) {
-  const outline = INDIA_OUTLINE.map(([lat, lng]) => `${toX(lng)},${toY(lat)}`).join(" ");
-
   return (
     <View style={StyleSheet.absoluteFill}>
-      <Svg viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet" style={StyleSheet.absoluteFill}>
-        <Polygon points={outline} fill="#E9F1F3" stroke="#173A5E" strokeWidth={5} />
+      <Image
+        source={require("../../assets/india-map.png")}
+        style={[
+          styles.mapImage,
+          { width: displaySize, height: displaySize, left: offsetX, top: 0 },
+        ]}
+        resizeMode="cover"
+      />
+      <Svg
+        viewBox={`0 0 ${IMAGE_SIZE} ${IMAGE_SIZE}`}
+        style={[
+          styles.svg,
+          { width: displaySize, height: displaySize, left: offsetX, top: 0 },
+        ]}
+      >
         {properties.map((property) =>
           property.boundary.length >= 2 ? (
             <Polyline
-              key={`line-${property.id}`}
-              points={asPoints([...property.boundary, property.boundary[0]])}
+              key={`boundary-${property.id}`}
+              points={[...property.boundary, property.boundary[0]]
+                .map((point) => {
+                  const p = toPixel(point.latitude, point.longitude);
+                  return `${p.x},${p.y}`;
+                })
+                .join(" ")}
               fill="none"
               stroke="#173A5E"
-              strokeWidth={5}
-              strokeDasharray="12 10"
+              strokeWidth={6}
+              strokeDasharray="14 10"
             />
           ) : null
         )}
       </Svg>
       <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-        {properties.map((property) => {
+        {properties.map((property, index) => {
           const active = property.id === selectedId;
+          const p = toPixel(property.latitude, property.longitude);
           return (
             <Pressable
               key={`pin-${property.id}`}
@@ -62,22 +84,28 @@ export function CustomExploreMap({
               style={[
                 styles.hit,
                 {
-                  left: `${(toX(property.longitude) / 1000) * 100}%`,
-                  top: `${(toY(property.latitude) / 1000) * 100}%`,
+                  left: offsetX + p.x * scale,
+                  // Spread Pune's clustered pins so all five can be tapped.
+                  top: p.y * scale + (index % 3) * 18,
                 },
               ]}
             >
-              <Svg width={150} height={60} viewBox="-75 -30 150 60">
-                <Circle r={active ? 22 : 17} fill="#E5484D" stroke="#FFFFFF" strokeWidth={5} />
+              <Svg width={150} height={64} viewBox="-75 -32 150 64">
                 <SvgText
-                  y={-28}
+                  y={-24}
                   textAnchor="middle"
                   fill="#173A5E"
-                  fontSize={18}
+                  fontSize={22}
                   fontWeight="900"
                 >
                   {formatShortPrice(property.price)}
                 </SvgText>
+                <Circle
+                  r={active ? 24 : 18}
+                  fill="#E5484D"
+                  stroke="#FFFFFF"
+                  strokeWidth={5}
+                />
               </Svg>
             </Pressable>
           );
@@ -88,12 +116,18 @@ export function CustomExploreMap({
 }
 
 const styles = StyleSheet.create({
+  mapImage: {
+    position: "absolute",
+  },
+  svg: {
+    position: "absolute",
+  },
   hit: {
     position: "absolute",
     width: 150,
-    height: 60,
+    height: 64,
     marginLeft: -75,
-    marginTop: -30,
+    marginTop: -32,
     alignItems: "center",
     justifyContent: "center",
   },
