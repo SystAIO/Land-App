@@ -4,7 +4,6 @@ import {
   Animated,
   Easing,
   Image,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,7 +12,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
-import MapView, { Marker, Polygon, Polyline, UrlTile } from "react-native-maps";
+import MapView, { Marker, Polygon, Polyline } from "react-native-maps";
 import type { CompositeScreenProps } from "@react-navigation/native";
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -122,7 +121,7 @@ export function ExploreScreen({ navigation, route }: Props) {
   const [type, setType] = useState<PropertyType | "all">("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [satellite, setSatellite] = useState(false);
-  const [useCustomMap, setUseCustomMap] = useState(true);
+  const [useCustomMap, setUseCustomMap] = useState(false);
   const [listingAreaVisible, setListingAreaVisible] = useState(false);
   const [introActive, setIntroActive] = useState(false);
   const [introPhase, setIntroPhase] = useState<IntroPhase>("globe");
@@ -184,10 +183,37 @@ export function ExploreScreen({ navigation, route }: Props) {
     if (targetCity === "All cities") {
       return { latitude: 21.5, longitude: 79, latitudeDelta: 18, longitudeDelta: 18 };
     }
-    const entry = CITIES.find((item) => item.city === targetCity) ?? CITIES[0];
+    const entry = CITIES.find((item) => item.city === targetCity);
+    if (entry) {
+      return {
+        latitude: entry.latitude,
+        longitude: entry.longitude,
+        latitudeDelta: 0.1,
+        longitudeDelta: 0.1,
+      };
+    }
+    // Any seller-defined location: derive the region from its actual listings.
+    const cityProperties = properties.filter(
+      (property) => property.city === targetCity && property.latitude && property.longitude
+    );
+    if (cityProperties.length) {
+      const lats = cityProperties.map((property) => property.latitude);
+      const lngs = cityProperties.map((property) => property.longitude);
+      const minLat = Math.min(...lats);
+      const maxLat = Math.max(...lats);
+      const minLng = Math.min(...lngs);
+      const maxLng = Math.max(...lngs);
+      return {
+        latitude: (minLat + maxLat) / 2,
+        longitude: (minLng + maxLng) / 2,
+        latitudeDelta: Math.max(0.02, maxLat - minLat + 0.02),
+        longitudeDelta: Math.max(0.02, maxLng - minLng + 0.02),
+      };
+    }
+    const fallback = CITIES[0];
     return {
-      latitude: entry.latitude,
-      longitude: entry.longitude,
+      latitude: fallback.latitude,
+      longitude: fallback.longitude,
       latitudeDelta: 0.1,
       longitudeDelta: 0.1,
     };
@@ -374,13 +400,7 @@ export function ExploreScreen({ navigation, route }: Props) {
         ref={mapRef}
         style={StyleSheet.absoluteFill}
         initialRegion={regionForCity()}
-        mapType={
-          introActive || satellite
-            ? "satellite"
-            : Platform.OS === "ios"
-            ? "standard"
-            : "none"
-        }
+        mapType={introActive || satellite ? "satellite" : "standard"}
         showsCompass={false}
         showsMyLocationButton={false}
         showsUserLocation={false}
@@ -390,17 +410,6 @@ export function ExploreScreen({ navigation, route }: Props) {
         onMapReady={() => setMapReady(true)}
         onPress={() => setSelectedId(null)}
       >
-        {!introActive ? (
-          <UrlTile
-            urlTemplate={
-              satellite
-                ? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-                : "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-            }
-            maximumZ={19}
-            zIndex={-1}
-          />
-        ) : null}
         {introPhase === "pins" || introPhase === "reveal"
           ? INTRO_PINS.map((pin, index) => (
               <Marker
@@ -523,7 +532,7 @@ export function ExploreScreen({ navigation, route }: Props) {
           />
           <Animated.View style={[styles.introCaption, { opacity: globeOpacity }]}>
             <Text style={styles.introCaptionText}>EXPLORE INDIA</Text>
-            <Text style={styles.introCaptionSub}>Finding properties near you… · v10</Text>
+            <Text style={styles.introCaptionSub}>Finding properties near you… · v11</Text>
           </Animated.View>
           <Pressable
             onPress={finishIntro}
@@ -618,14 +627,6 @@ export function ExploreScreen({ navigation, route }: Props) {
           <MapIcon size={18} color={useCustomMap ? colors.primary : colors.ink} strokeWidth={2.1} />
         </Pressable>
       </Animated.View>
-
-      {!introActive && !useCustomMap ? (
-        <View style={styles.attribution} pointerEvents="none">
-          <Text style={styles.attributionText}>
-            {satellite ? "© Esri, Maxar, Earthstar Geographics" : "© OpenStreetMap contributors"}
-          </Text>
-        </View>
-      ) : null}
 
       {!introActive && !loading && visible.length === 0 ? (
         <View style={styles.emptyOverlay}>
@@ -973,20 +974,7 @@ const styles = StyleSheet.create({
     color: colors.body,
     textAlign: "center",
   },
-  attribution: {
-    position: "absolute",
-    left: 6,
-    bottom: 108,
-    zIndex: 4,
-  },
-  attributionText: {
-    fontSize: 8,
-    color: "rgba(255,255,255,0.75)",
-    backgroundColor: "rgba(0,0,0,0.35)",
-    paddingHorizontal: 4,
-    paddingVertical: 2,
-    borderRadius: 3,
-  },
+
   selectedCard: {
     position: "absolute",
     left: spacing.lg,
