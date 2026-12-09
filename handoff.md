@@ -85,9 +85,10 @@ the Supabase SQL editor or via `psql`. `backend/db/reset.sql` wipes all app data
   AdminLogin), `UserNavigator` + `AppTabs` (Explore is the default/first tab, then Home,
   Listings, Profile, with central "Sell" FAB), `AdminNavigator` + `AdminTabs`
   (Overview/Approvals/Listings/Users/Payments).
-- `ExploreScreen` plays a one-per-launch Google-Earth-style intro (bundled NASA Earth image
-  → satellite camera zoom to India → red pins → price pins) then stays on the map; the replay
-  control is the third button in the map controls. Every visible listing with a boundary is
+- `ExploreScreen` plays a one-per-launch Google-Earth-style intro (full NASA Earth image held
+  ~1.1s → satellite camera zoom to India → SVG India outline + red pins → price pins) then stays
+  on the map; the SVG layer guarantees India/pins are visible even if Google tiles fail. The
+  replay control is the third button in the map controls. Every visible listing with a boundary is
   drawn as a filled polygon + dashed outline. The seller's own non-approved listings are
   merged in (gold pins labelled Draft/Pending) so they see their drawn area before approval.
 - Big files to know: `screens/ListPropertyScreen.tsx` (~70 KB, 4-step wizard),
