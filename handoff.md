@@ -85,23 +85,17 @@ the Supabase SQL editor or via `psql`. `backend/db/reset.sql` wipes all app data
   AdminLogin), `UserNavigator` + `AppTabs` (Explore is the default/first tab, then Home,
   Listings, Profile, with central "Sell" FAB), `AdminNavigator` + `AdminTabs`
   (Overview/Approvals/Listings/Users/Payments).
-- `ExploreScreen` plays a one-per-launch Google-Earth-style intro (full NASA Earth image held
-  ~2.5s → satellite camera zoom to India → SVG India outline + red pins → price pins), with a
-  `v5` marker in the caption so a stale bundle is easy to spot. After the intro a built-in SVG
-  map (`components/CustomExploreMap.tsx`) is now the **default**: it renders a bundled OSM tile
-  satellite image of India (`assets/india-satellite.jpg`) with 36 deterministic demo pins and a
-  few price chips scattered across the country, then after ~2.2s switches to a regional satellite
-  view (`assets/pune-satellite.jpg`) with real seller price pins that navigate to PropertyDetail.
-  A "Sell Land Faster" promo banner stays at the bottom (navigates to ListProperty). The bundled
-  satellite map is the default: the native Google MapView renders black inside Expo Go on the test
-  device (the stock Google Maps app works, DNS is fine, no key errors logged), so it is not usable
-  there. The fourth control toggles to the live Google map, which shows real seller markers +
-  boundaries with regions derived from listing coordinates; that path is intended for standalone
-  EAS builds with the restricted Maps SDK key.
-  The globe no longer scales while fading, so it stays fully visible. Every visible listing
-  with a boundary is
-  drawn as a filled polygon + dashed outline. The seller's own non-approved listings are
-  merged in (gold pins labelled Draft/Pending) so they see their drawn area before approval.
+- `ExploreScreen` flow (one per app launch; caption marker `v15`): full NASA Earth image held
+  ~2.5s → camera zoom to India → SVG India outline with demo red pins (`IndiaIntroMap.tsx`) →
+  **live Google map** with real seller price pins. No bundled satellite images remain. The globe
+  no longer scales while fading, so it stays fully visible.
+- The live Google map draws every visible listing's stored `boundary` as a red dashed outline +
+  faint red fill, so a seller-defined plot area appears when zoomed in. The seller's own
+  draft/pending listings are merged in (gold pins labelled Draft/Pending) so they see their drawn
+  area before admin approval; other users see approved listings only.
+- A "Sell Land Faster" promo banner stays at the bottom and navigates to `ListProperty`.
+- Native Google tiles render black inside Expo Go on the test device (stock Maps app works, DNS
+  fine, no key errors), but work in standalone EAS APKs with the Maps SDK key.
 - Big files to know: `screens/ListPropertyScreen.tsx` (~70 KB, 4-step wizard),
   `components/LocationPicker.tsx` (pin/boundary/measure + Nominatim search),
   `components/PaymentModal.tsx` (Razorpay checkout in a WebView).
