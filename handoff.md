@@ -54,7 +54,8 @@ npm run build:aab           # mobile production profile
 free, then simulated ₹100 payment. Demo data lives in AsyncStorage.
 
 **Real mode:** set `EXPO_PUBLIC_DEMO_MODE=false` and `EXPO_PUBLIC_API_BASE_URL`
-(emulator: `http://10.0.2.2:3000`; device: LAN IP; production: `http://estately.duckdns.org`),
+(emulator: `http://10.0.2.2:3000`; device: LAN IP; production:
+`http://66.116.242.64:3000` on `server.systaio.com`),
 then restart Expo with `-c`. Demo mode is the default and is forced on whenever no API URL
 is set (`mobile/src/lib/env.ts`).
 
@@ -197,9 +198,13 @@ real-looking Supabase/Razorpay/Google Maps credentials — treat as live and rot
 
 ## 6. Deployment (`deploy/README.md` has the full runbook)
 
-Root-only, idempotent bash scripts targeting Ubuntu server `129.121.186.158`, app at
+Root-only, idempotent bash scripts targeting the legacy Ubuntu VPS `129.121.186.158`, app at
 `/var/www/Land-App`, public host `http://estately.duckdns.org`, coexisting with an unrelated
 app on port 4000.
+
+The active production backend is on `server.systaio.com` (`66.116.242.64`) at
+`/home/systaioc/land-app`, PM2 process `land-app` on port 3000, with a local PostgreSQL
+database `land_app`.
 
 - `scripts/setup-server.sh` — installs nginx/pm2, clones/pulls repo, `npm ci && npm run build`,
   creates Postgres role/DB, applies `db/schema.sql` only if `public.profiles` is absent
