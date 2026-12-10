@@ -71,13 +71,13 @@ provider={MAP_PROVIDER}
             coordinates={property.boundary}
             strokeColor="transparent"
             strokeWidth={0}
-            fillColor="rgba(23, 58, 94, 0.15)"
+            fillColor="rgba(229, 72, 77, 0.15)"
           />
         ) : null}
         {property.boundary.length >= 2 ? (
           <Polyline
             coordinates={[...property.boundary, property.boundary[0]]}
-            strokeColor={colors.primary}
+            strokeColor="#E5484D"
             strokeWidth={2.5}
             lineDashPattern={[9, 7]}
           />

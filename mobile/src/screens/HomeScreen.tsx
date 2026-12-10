@@ -323,7 +323,7 @@ provider={MAP_PROVIDER}
                     latitude: property.latitude,
                     longitude: property.longitude,
                   }}
-                  pinColor={colors.primary}
+                  pinColor="#E5484D"
                 />
               ))}
             </MapView>

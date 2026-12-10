@@ -227,7 +227,7 @@ export function AdminApprovalsScreen({ navigation }: Props) {
                         <Fact
                           icon={<Images size={12} color={colors.muted} />}
                           label={`${property.images.length} photos`}
-                          ok={property.images.length >= 4}
+                          ok={property.images.length >= 1}
                         />
                         <Fact
                           icon={<MapPinned size={12} color={colors.muted} />}
@@ -310,7 +310,7 @@ export function AdminApprovalsScreen({ navigation }: Props) {
         <View style={styles.guidelineCard}>
           <Text style={styles.guidelineTitle}>Before you approve</Text>
           {[
-            "At least 4 real photos, with a clear cover photo.",
+            "At least 1 real photo, with a clear cover photo.",
             "Map pin and address match the property locality.",
             "Price, area unit and property type look reasonable.",
             "Listing is not a duplicate of an existing property.",

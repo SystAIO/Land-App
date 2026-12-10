@@ -20,6 +20,7 @@ import {
   ChevronDown,
   ChevronRight,
   Layers,
+  List,
   LocateFixed,
   MapPin,
   RotateCcw,
@@ -28,7 +29,7 @@ import {
 } from "lucide-react-native";
 
 import { EmptyState } from "../components/EmptyState";
-import { IndiaIntroMap } from "../components/IndiaIntroMap";
+import { IndiaStaticMap } from "../components/IndiaStaticMap";
 import { LocationSheet } from "../components/LocationSheet";
 import { Chip } from "../components/Pills";
 import { CITIES, PROPERTY_TYPES, propertyTypeShort } from "../constants/catalog";
@@ -121,9 +122,11 @@ export function ExploreScreen({ navigation, route }: Props) {
   const [satellite, setSatellite] = useState(false);
 
   const [introActive, setIntroActive] = useState(false);
-  const [introPhase, setIntroPhase] = useState<IntroPhase>("globe");
+  // A remount after the first launch must not hide the pins forever.
+  const [introPhase, setIntroPhase] = useState<IntroPhase>(introPlayedThisLaunch ? "done" : "globe");
+  const [sheetOpen, setSheetOpen] = useState(false);
 
-  const introStarted = useRef(false);
+  const introStarted = useRef(introPlayedThisLaunch);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   const globeOpacity = useRef(new Animated.Value(1)).current;
@@ -131,7 +134,7 @@ export function ExploreScreen({ navigation, route }: Props) {
   const globeSpin = useRef(new Animated.Value(0)).current;
   const introPinsOpacity = useRef(new Animated.Value(0)).current;
   const indiaMapOpacity = useRef(new Animated.Value(0)).current;
-  const realPinsOpacity = useRef(new Animated.Value(0)).current;
+  const realPinsOpacity = useRef(new Animated.Value(introPlayedThisLaunch ? 1 : 0)).current;
   const uiOpacity = useRef(new Animated.Value(1)).current;
   const globeRotation = globeSpin.interpolate({
     inputRange: [0, 1],
@@ -350,6 +353,20 @@ export function ExploreScreen({ navigation, route }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapReady]);
 
+  // Some devices never report onMapReady (Google tiles can be black in Expo Go).
+  // Never leave the pins hidden waiting for an intro that cannot start.
+  useEffect(() => {
+    const guard = setTimeout(() => {
+      if (!introStarted.current) {
+        introStarted.current = true;
+        introPlayedThisLaunch = true;
+        finishIntro();
+      }
+    }, 6000);
+    return () => clearTimeout(guard);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(
     () => () => {
       clearTimers();
@@ -490,29 +507,37 @@ export function ExploreScreen({ navigation, route }: Props) {
           : null}
       </MapView>
 
-      {(introPhase === "india" || introPhase === "pins" || introPhase === "reveal") ? (
-        <IndiaIntroMap opacity={indiaMapOpacity} />
-      ) : null}
-
       {introActive ? (
         <View style={styles.introLayer} pointerEvents="auto">
           {/* NASA public-domain Earth imagery, bundled locally so the intro
               works offline and never consumes Google Maps API calls. */}
-          <Animated.Image
-            source={require("../../assets/earth-globe.png")}
-            resizeMode="contain"
-            style={[
-              StyleSheet.absoluteFill,
-              styles.globe,
-              {
-                opacity: globeOpacity,
-                transform: [{ scale: globeScale }, { rotate: globeRotation }],
-              },
-            ]}
-          />
+          <View style={StyleSheet.absoluteFill} pointerEvents="none">
+            <Animated.Image
+              source={require("../../assets/earth-globe.png")}
+              resizeMode="contain"
+              style={[
+                StyleSheet.absoluteFill,
+                styles.globe,
+                {
+                  opacity: globeOpacity,
+                  transform: [{ scale: globeScale }, { rotate: globeRotation }],
+                },
+              ]}
+            />
+          </View>
+          {(introPhase === "india" || introPhase === "pins" || introPhase === "reveal") ? (
+            <IndiaStaticMap
+              opacity={indiaMapOpacity}
+              properties={visible}
+              onOpenProperty={(id) => {
+                finishIntro();
+                navigation.navigate("PropertyDetail", { id });
+              }}
+            />
+          ) : null}
           <Animated.View style={[styles.introCaption, { opacity: globeOpacity }]}>
             <Text style={styles.introCaptionText}>EXPLORE INDIA</Text>
-            <Text style={styles.introCaptionSub}>Finding properties near you… · v16</Text>
+            <Text style={styles.introCaptionSub}>Finding properties near you… · v17</Text>
           </Animated.View>
           <Pressable
             onPress={finishIntro}
@@ -598,6 +623,17 @@ export function ExploreScreen({ navigation, route }: Props) {
         >
           <RotateCcw size={18} color={colors.ink} strokeWidth={2.1} />
         </Pressable>
+        <Pressable
+          onPress={() => {
+            setSelectedId(null);
+            setSheetOpen((current) => !current);
+          }}
+          style={[styles.control, sheetOpen && styles.controlActive]}
+          accessibilityRole="button"
+          accessibilityLabel={sheetOpen ? "Close listings" : "Open listings sheet"}
+        >
+          <List size={19} color={sheetOpen ? colors.white : colors.ink} strokeWidth={2.1} />
+        </Pressable>
       </Animated.View>
 
       {!introActive && !loading && visible.length === 0 ? (
@@ -669,7 +705,7 @@ export function ExploreScreen({ navigation, route }: Props) {
         </Pressable>
       ) : null}
 
-      {!introActive && !selected ? (
+      {!introActive && !selected && !sheetOpen ? (
         <Pressable
           onPress={() => navigation.navigate("ListProperty")}
           style={styles.promoBanner}
@@ -683,6 +719,55 @@ export function ExploreScreen({ navigation, route }: Props) {
             Free to list  •  Higher visibility  •  Direct calls
           </Text>
         </Pressable>
+      ) : null}
+
+      {!introActive && sheetOpen ? (
+        <View style={[styles.sheet, { bottom: insets.bottom + 12 }]}>
+          <View style={styles.sheetHeader}>
+            <View style={styles.sheetTitleRow}>
+              <View style={styles.sheetDot} />
+              <Text style={styles.sheetTitle}>Properties in {city}</Text>
+            </View>
+            <Text style={styles.sheetCount}>{visible.length}</Text>
+            <Pressable
+              onPress={() => setSheetOpen(false)}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Close listings sheet"
+            >
+              <X size={16} color={colors.muted} />
+            </Pressable>
+          </View>
+          <ScrollView style={styles.sheetList} showsVerticalScrollIndicator={false}>
+            {visible.map((property) => (
+              <Pressable
+                key={property.id}
+                onPress={() => navigation.navigate("PropertyDetail", { id: property.id })}
+                style={styles.sheetRow}
+                accessibilityRole="button"
+                accessibilityLabel={`Open ${property.title}`}
+              >
+                <Image source={{ uri: property.images[0] }} style={styles.sheetThumb} />
+                <View style={styles.sheetRowBody}>
+                  <Text style={styles.sheetRowTitle} numberOfLines={1}>
+                    {property.title}
+                  </Text>
+                  <Text style={styles.sheetRowMeta} numberOfLines={1}>
+                    {property.locality}, {property.city}
+                  </Text>
+                  <Text style={styles.sheetRowPrice}>
+                    {formatShortPrice(property.price)}
+                    {property.listing_type === "rent" ? " /mo" : ""}
+                  </Text>
+                </View>
+                <ChevronRight size={15} color={colors.faint} />
+              </Pressable>
+            ))}
+            {visible.length === 0 ? (
+              <Text style={styles.sheetEmpty}>No listings in this view yet.</Text>
+            ) : null}
+          </ScrollView>
+        </View>
       ) : null}
 
       <LocationSheet
@@ -840,6 +925,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     ...shadow.raised,
   },
+  controlActive: {
+    backgroundColor: "#E5484D",
+  },
   pinWrap: {
     alignItems: "center",
   },
@@ -847,10 +935,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "baseline",
     gap: 1,
-    backgroundColor: colors.white,
+    backgroundColor: "#E5484D",
     borderRadius: 9,
     borderWidth: 1.5,
-    borderColor: "rgba(24,25,28,0.09)",
+    borderColor: "#FFFFFF",
     paddingHorizontal: 8,
     paddingVertical: 5,
     shadowColor: "#000",
@@ -860,8 +948,8 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   pinActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primaryDark,
+    backgroundColor: "#B93A3E",
+    borderColor: "#FFFFFF",
   },
   pinOwn: {
     backgroundColor: colors.goldSoft,
@@ -873,7 +961,7 @@ const styles = StyleSheet.create({
   pinText: {
     fontSize: 11,
     fontWeight: "900",
-    color: colors.ink,
+    color: colors.white,
     letterSpacing: -0.2,
   },
   pinTextActive: {
@@ -882,7 +970,7 @@ const styles = StyleSheet.create({
   pinRent: {
     fontSize: 7.5,
     fontWeight: "700",
-    color: colors.muted,
+    color: "rgba(255,255,255,0.85)",
   },
   pinCaret: {
     width: 0,
@@ -892,11 +980,11 @@ const styles = StyleSheet.create({
     borderTopWidth: 6,
     borderLeftColor: "transparent",
     borderRightColor: "transparent",
-    borderTopColor: colors.white,
+    borderTopColor: "#E5484D",
     marginTop: -1,
   },
   pinCaretActive: {
-    borderTopColor: colors.primary,
+    borderTopColor: "#B93A3E",
   },
   pinCaretOwn: {
     borderTopColor: colors.goldSoft,
@@ -1034,5 +1122,86 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     alignItems: "center",
     justifyContent: "center",
+  },
+  sheet: {
+    position: "absolute",
+    left: spacing.md,
+    right: spacing.md,
+    height: 250,
+    borderRadius: 18,
+    backgroundColor: colors.white,
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    zIndex: 8,
+    ...shadow.raised,
+  },
+  sheetHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingBottom: 10,
+  },
+  sheetTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    flex: 1,
+  },
+  sheetDot: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: "#E5484D",
+  },
+  sheetTitle: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: colors.ink,
+  },
+  sheetCount: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: colors.muted,
+  },
+  sheetList: {
+    flex: 1,
+  },
+  sheetRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(24,25,28,0.07)",
+  },
+  sheetThumb: {
+    width: 46,
+    height: 46,
+    borderRadius: 10,
+    backgroundColor: colors.goldSoft,
+  },
+  sheetRowBody: {
+    flex: 1,
+    gap: 2,
+  },
+  sheetRowTitle: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: colors.ink,
+  },
+  sheetRowMeta: {
+    fontSize: 10,
+    color: colors.muted,
+  },
+  sheetRowPrice: {
+    fontSize: 11,
+    fontWeight: "900",
+    color: "#E5484D",
+  },
+  sheetEmpty: {
+    fontSize: 12,
+    color: colors.muted,
+    textAlign: "center",
+    paddingTop: 24,
   },
 });

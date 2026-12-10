@@ -103,7 +103,7 @@ create table public.properties (
   constraint properties_description_length_check
     check (char_length(description) <= 5000),
   constraint properties_min_images_check
-    check (status = 'draft' or coalesce(array_length(images, 1), 0) >= 4)
+    check (status = 'draft' or coalesce(array_length(images, 1), 0) >= 1)
 );
 
 create index if not exists properties_owner_idx on public.properties (owner_id);

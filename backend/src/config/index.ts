@@ -18,6 +18,7 @@ export interface AppConfig {
   isProd: boolean;
   port: number;
   corsOrigin: string;
+  publicApiBaseUrl: string | null;
   databaseUrl: string;
   databaseCa: string | null;
   databaseSsl: boolean;
@@ -35,6 +36,8 @@ const config: AppConfig = {
   isProd,
   port: Number(process.env.PORT || 3000),
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost',
+  // Public base URL used for uploaded photo links. Falls back to the request host.
+  publicApiBaseUrl: process.env.PUBLIC_API_BASE_URL || null,
   databaseUrl: process.env.DATABASE_URL as string,
   databaseCa: process.env.DATABASE_CA || null,
   // Local self-hosted Postgres usually has no SSL. Defaults to true so hosted

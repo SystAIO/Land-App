@@ -2,6 +2,7 @@ node_modules/
 .expo/
 dist/
 build/
+uploads/
 web-build/
 *.log
 .env

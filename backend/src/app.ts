@@ -10,6 +10,7 @@ import listingsRouter from './routes/listings';
 import favoritesRouter from './routes/favorites';
 import paymentsRouter, { webhookHandler } from './routes/payments';
 import adminRouter from './routes/admin';
+import uploadsRouter from './routes/uploads';
 
 const app = express();
 
@@ -18,6 +19,10 @@ app.use(cors({ origin: config.corsOrigin, credentials: true }));
 
 // Razorpay webhook needs raw body for signature verification
 app.post('/payments/webhook', express.raw({ type: 'application/json' }), webhookHandler);
+
+// Photo uploads use a larger JSON body and serve their own static files.
+// Mounted before the global parser so images are not rejected by the 2mb limit.
+app.use('/uploads', uploadsRouter);
 
 app.use(express.json({ limit: '2mb' }));
 app.use(generalLimiter);

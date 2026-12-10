@@ -236,8 +236,8 @@ export function AdminPropertyDetailScreen({ navigation, route }: Props) {
   const checks = [
     {
       label: `${property.images.length} photos uploaded`,
-      detail: property.images.length >= 4 ? "Minimum met" : "At least 4 required",
-      pass: property.images.length >= 4,
+      detail: property.images.length >= 1 ? "Minimum met" : "At least 1 required",
+      pass: property.images.length >= 1,
       optional: false,
     },
     {

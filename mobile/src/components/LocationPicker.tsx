@@ -149,6 +149,7 @@ export function LocationPicker({
   onBoundaryChange,
 }: Props) {
   const mapRef = useRef<MapView | null>(null);
+  const lastSearchAt = useRef(0);
   const [mode, setMode] = useState<"pin" | "boundary" | "measure">("pin");
   const [satellite, setSatellite] = useState(false);
   const [query, setQuery] = useState("");
@@ -262,6 +263,13 @@ export function LocationPicker({
       setNotice("Type a locality, landmark or city to search.");
       return;
     }
+    // Nominatim policy allows at most one request per second.
+    const sinceLast = Date.now() - lastSearchAt.current;
+    if (sinceLast < 1000) {
+      setNotice("Please wait a moment before searching again.");
+      return;
+    }
+    lastSearchAt.current = Date.now();
     setSearching(true);
     setNotice(null);
     setResults([]);
@@ -270,14 +278,36 @@ export function LocationPicker({
         `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=in&limit=5&q=${encodeURIComponent(
           term
         )}`,
-        { headers: { "Accept-Language": "en" } }
+        {
+          headers: {
+            // Nominatim rejects stock okhttp/WebKit user agents with 403.
+            "User-Agent": "SystIO-Land/1.0 (contact@systio.land)",
+            Referer: "https://systio.land/",
+            "Accept-Language": "en",
+          },
+        }
       );
-      if (!response.ok) throw new Error("Search failed");
-      const data = (await response.json()) as NominatimResult[];
-      if (!data.length) {
+      if (response.status === 429) {
+        setNotice("Search is busy right now. Wait a moment and try again.");
+        return;
+      }
+      if (!response.ok) {
+        setNotice(`Place search failed (HTTP ${response.status}). Tap the map to pin manually.`);
+        return;
+      }
+      const data: unknown = await response.json();
+      if (!Array.isArray(data)) {
+        setNotice("Place search returned an unexpected response. Tap the map to pin manually.");
+        return;
+      }
+      const places = data.filter(
+        (item): item is NominatimResult =>
+          Boolean(item) && typeof item === "object" && "lat" in item && "lon" in item
+      );
+      if (!places.length) {
         setNotice("No places matched. Try a nearby landmark or pin the map manually.");
       }
-      setResults(data);
+      setResults(places);
     } catch {
       setNotice("Place search is unavailable right now. Tap the map to pin your property.");
     } finally {
@@ -362,13 +392,13 @@ provider={MAP_PROVIDER}
               coordinates={boundary}
               strokeColor="transparent"
               strokeWidth={0}
-              fillColor="rgba(23,58,94,0.14)"
+              fillColor="rgba(229,72,77,0.14)"
             />
           ) : null}
           {boundary.length >= 2 ? (
             <Polyline
               coordinates={[...boundary, boundary[0]]}
-              strokeColor={colors.primary}
+              strokeColor="#E5484D"
               strokeWidth={2.5}
               lineDashPattern={[9, 7]}
             />
@@ -857,7 +887,7 @@ const styles = StyleSheet.create({
     width: 12,
     height: 12,
     borderRadius: 6,
-    backgroundColor: colors.primary,
+    backgroundColor: "#E5484D",
     borderWidth: 2,
     borderColor: colors.white,
   },
@@ -883,7 +913,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: colors.primary,
+    backgroundColor: "#E5484D",
     borderWidth: 3,
     borderColor: colors.white,
     alignItems: "center",
@@ -902,7 +932,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 8,
     borderLeftColor: "transparent",
     borderRightColor: "transparent",
-    borderTopColor: colors.primary,
+    borderTopColor: "#E5484D",
     marginTop: -2,
   },
   notice: {

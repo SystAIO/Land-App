@@ -128,7 +128,7 @@ const STEP_TITLES = [
 
 const STEP_SUBS = [
   "Buyers see the heading, price and area first. Keep it clear and honest.",
-  "Add at least 4 real photos. The first one becomes your cover photo.",
+  "Add at least 1 real photo. The first one becomes your cover photo.",
   "Drop an exact pin and add the plot boundary if you have one.",
   "Check everything, confirm the details and submit for admin review.",
 ];
@@ -311,12 +311,12 @@ export function ListPropertyScreen({ navigation, route }: Props) {
   }
 
   function validatePhotos() {
-    if (form.images.length < 4) {
+    if (form.images.length < 1) {
       setErrors((current) => ({
         ...current,
-        images: `Add at least 4 photos. You currently have ${form.images.length}.`,
+        images: `Add at least 1 photo. You currently have ${form.images.length}.`,
       }));
-      showToast("A property needs at least 4 photos.", "error");
+      showToast("A property needs at least 1 photo.", "error");
       return false;
     }
     clearError("images");
@@ -851,18 +851,18 @@ export function ListPropertyScreen({ navigation, route }: Props) {
                 <View>
                   <Text style={styles.photoCount}>{form.images.length} of 6 photos</Text>
                   <Text style={styles.photoHint}>
-                    {form.images.length < 4
-                      ? `${4 - form.images.length} more required`
+                    {form.images.length < 1
+                      ? "1 photo required"
                       : "Minimum met — looking good"}
                   </Text>
                 </View>
                 <View
                   style={[
                     styles.photoStatus,
-                    form.images.length >= 4 ? styles.photoStatusReady : styles.photoStatusPending,
+                    form.images.length >= 1 ? styles.photoStatusReady : styles.photoStatusPending,
                   ]}
                 >
-                  {form.images.length >= 4 ? (
+                  {form.images.length >= 1 ? (
                     <Check size={12} color={colors.success} strokeWidth={3} />
                   ) : (
                     <ImagePlus size={12} color={colors.warning} />
@@ -870,10 +870,10 @@ export function ListPropertyScreen({ navigation, route }: Props) {
                   <Text
                     style={[
                       styles.photoStatusText,
-                      { color: form.images.length >= 4 ? colors.success : colors.warning },
+                      { color: form.images.length >= 1 ? colors.success : colors.warning },
                     ]}
                   >
-                    {form.images.length >= 4 ? "READY" : "4 MIN"}
+                    {form.images.length >= 1 ? "READY" : "1 MIN"}
                   </Text>
                 </View>
               </View>
@@ -1506,18 +1506,18 @@ provider={MAP_PROVIDER}
             coordinates={boundary}
             strokeColor="transparent"
             strokeWidth={0}
-            fillColor="rgba(23,58,94,0.15)"
+            fillColor="rgba(229,72,77,0.15)"
           />
         ) : null}
         {boundary.length >= 2 ? (
           <Polyline
             coordinates={[...boundary, boundary[0]]}
-            strokeColor={colors.primary}
+            strokeColor="#E5484D"
             strokeWidth={2.5}
             lineDashPattern={[9, 7]}
           />
         ) : null}
-        <Marker coordinate={{ latitude, longitude }} pinColor={colors.primary} />
+        <Marker coordinate={{ latitude, longitude }} pinColor="#E5484D" />
       </MapView>
     </View>
   );

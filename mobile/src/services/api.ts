@@ -83,19 +83,35 @@ async function currentProfile(): Promise<Profile> {
   return profile;
 }
 
+/**
+ * Photos are stored on the SystIO backend itself (POST /uploads/image), not on
+ * a third-party service. Already-hosted URLs are passed through so editing a
+ * listing keeps its existing photos. Demo mode keeps local URIs in AsyncStorage.
+ */
 async function uploadImages(
   images: PropertyImage[],
   _userId: string
 ): Promise<string[]> {
   if (DEMO_MODE) return images.map((image) => image.uri);
 
-  const { CLOUDINARY_CONFIGURED, uploadToCloudinary } = await import("./cloudinary");
-  if (!CLOUDINARY_CONFIGURED) {
-    throw new Error(
-      "Photo upload is not configured. Set EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME and EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET in mobile/.env."
-    );
+  const urls: string[] = [];
+  for (const image of images) {
+    if (/^https?:\/\//i.test(image.uri)) {
+      urls.push(image.uri);
+      continue;
+    }
+    if (!image.base64) {
+      throw new Error("A photo could not be read. Please add it again.");
+    }
+    const mimeType = image.mimeType || "image/jpeg";
+    const data = `data:${mimeType};base64,${image.base64}`;
+    const { url } = await apiFetch<{ url: string }>("/uploads/image", {
+      method: "POST",
+      body: { data, mimeType },
+    });
+    urls.push(url);
   }
-  return Promise.all(images.map((image) => uploadToCloudinary(image)));
+  return urls;
 }
 
 export async function fetchProperties(): Promise<Property[]> {
