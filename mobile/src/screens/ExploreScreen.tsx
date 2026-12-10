@@ -526,14 +526,7 @@ export function ExploreScreen({ navigation, route }: Props) {
             />
           </View>
           {(introPhase === "india" || introPhase === "pins" || introPhase === "reveal") ? (
-            <IndiaStaticMap
-              opacity={indiaMapOpacity}
-              properties={visible}
-              onOpenProperty={(id) => {
-                finishIntro();
-                navigation.navigate("PropertyDetail", { id });
-              }}
-            />
+            <IndiaStaticMap opacity={indiaMapOpacity} />
           ) : null}
           <Animated.View style={[styles.introCaption, { opacity: globeOpacity }]}>
             <Text style={styles.introCaptionText}>EXPLORE INDIA</Text>

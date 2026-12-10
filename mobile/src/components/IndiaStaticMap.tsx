@@ -1,13 +1,13 @@
 import React from "react";
-import { Animated, Dimensions, Image, Pressable, StyleSheet, Text, View } from "react-native";
-import { Circle, Polyline, Svg } from "react-native-svg";
-
-import { formatShortPrice } from "../utils/format";
-import type { Property } from "../types";
+import { Animated, Dimensions, Image, StyleSheet, Text, View } from "react-native";
+import { Circle, Svg } from "react-native-svg";
 
 /**
- * The fixed "Google Earth" India image used for the intro. Coordinates are
- * projected with Web Mercator at zoom 5 (tiles 21..24 / 12..15), which is the
+ * Demo-only intro layer: the fixed "Google Earth" India image with red pins.
+ * It is purely decorative — no pins are tappable. Real, city-wise listings are
+ * shown afterwards on the live Explore map.
+ *
+ * Coordinates use Web Mercator at zoom 5 (tiles 21..24 / 12..15), the
  * projection the bundled satellite image was cropped to.
  */
 const IMAGE_SIZE = 1024;
@@ -49,7 +49,7 @@ function insideIndia(lat: number, lng: number) {
   return inside;
 }
 
-/** Stable decorative pins so the India image always looks populated. */
+/** Stable seeded scatter so the demo pins stay put across re-renders. */
 function makeDemoPins(count: number) {
   let seed = 20261209;
   const random = () => {
@@ -67,7 +67,7 @@ function makeDemoPins(count: number) {
   return pins;
 }
 
-const DEMO_PINS = makeDemoPins(30);
+const DEMO_PINS = makeDemoPins(36);
 const screen = Dimensions.get("window");
 const fit = Math.max(screen.width / IMAGE_SIZE, screen.height / IMAGE_SIZE);
 const width = IMAGE_SIZE * fit;
@@ -75,17 +75,12 @@ const height = IMAGE_SIZE * fit;
 const offsetX = (screen.width - width) / 2;
 const offsetY = (screen.height - height) / 2;
 
-type Props = {
-  opacity: Animated.Value;
-  properties: Property[];
-  onOpenProperty?: (id: string) => void;
-};
-
-export function IndiaStaticMap({ opacity, properties, onOpenProperty }: Props) {
-  const realPins = properties.slice(0, 40);
-
+export function IndiaStaticMap({ opacity }: { opacity: Animated.Value }) {
   return (
-    <Animated.View style={[StyleSheet.absoluteFill, { opacity }]}>
+    <Animated.View
+      style={[StyleSheet.absoluteFill, { opacity }]}
+      pointerEvents="none"
+    >
       <Image
         source={require("../../assets/india-satellite.jpg")}
         resizeMode="cover"
@@ -94,75 +89,25 @@ export function IndiaStaticMap({ opacity, properties, onOpenProperty }: Props) {
       <Svg
         viewBox={`0 0 ${IMAGE_SIZE} ${IMAGE_SIZE}`}
         style={[styles.svg, { width, height, left: offsetX, top: offsetY }]}
-        pointerEvents="none"
       >
-        {realPins.map((property) =>
-          property.boundary.length >= 2 ? (
-            <Polyline
-              key={`boundary-${property.id}`}
-              points={[...property.boundary, property.boundary[0]]
-                .map((point) => {
-                  const p = toPixel(point.latitude, point.longitude);
-                  return `${p.x},${p.y}`;
-                })
-                .join(" ")}
-              fill="none"
-              stroke="#E5484D"
+        {DEMO_PINS.map((pin, index) => {
+          const p = toPixel(pin.latitude, pin.longitude);
+          return (
+            <Circle
+              key={`demo-${index}`}
+              cx={p.x}
+              cy={p.y}
+              r={12}
+              fill="#E5484D"
+              stroke="#FFFFFF"
               strokeWidth={4}
-              strokeDasharray="9 7"
             />
-          ) : null
-        )}
-        {realPins.length === 0
-          ? DEMO_PINS.map((pin, index) => {
-              const p = toPixel(pin.latitude, pin.longitude);
-              return (
-                <Circle
-                  key={`demo-${index}`}
-                  cx={p.x}
-                  cy={p.y}
-                  r={12}
-                  fill="#E5484D"
-                  stroke="#FFFFFF"
-                  strokeWidth={4}
-                />
-              );
-            })
-          : null}
+          );
+        })}
       </Svg>
-
-      {/* Real listings are tappable and open their detail page. */}
-      {realPins.map((property, index) => {
-        const p = toPixel(property.latitude, property.longitude);
-        return (
-          <Pressable
-            key={`pin-${property.id}`}
-            onPress={() => onOpenProperty?.(property.id)}
-            accessibilityRole="button"
-            accessibilityLabel={`Open ${property.title}`}
-            style={[
-              styles.pin,
-              {
-                left: offsetX + p.x * fit - 13,
-                top: offsetY + p.y * fit - 13 + (index % 2) * 8,
-              },
-            ]}
-          >
-            <Svg width={34} height={34} viewBox="-17 -17 34 34">
-              <Circle r={12} fill="#E5484D" stroke="#FFFFFF" strokeWidth={4} />
-            </Svg>
-            <View style={styles.priceChip}>
-              <Text style={styles.priceText}>{formatShortPrice(property.price)}</Text>
-            </View>
-          </Pressable>
-        );
-      })}
-
-      <View style={[styles.caption, { bottom: 28 }]} pointerEvents="none">
+      <View style={[styles.caption, { bottom: 28 }]}>
         <Text style={styles.captionMain}>INDIA</Text>
-        <Text style={styles.captionSub}>
-          {realPins.length ? `${realPins.length} live listings · tap a red pin` : "Properties across India"}
-        </Text>
+        <Text style={styles.captionSub}>{DEMO_PINS.length} locations across India</Text>
       </View>
     </Animated.View>
   );
@@ -171,20 +116,6 @@ export function IndiaStaticMap({ opacity, properties, onOpenProperty }: Props) {
 const styles = StyleSheet.create({
   mapImage: { position: "absolute" },
   svg: { position: "absolute" },
-  pin: { position: "absolute", alignItems: "center", justifyContent: "center" },
-  priceChip: {
-    position: "absolute",
-    top: 30,
-    backgroundColor: "rgba(10,27,46,0.86)",
-    borderRadius: 8,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-  },
-  priceText: {
-    color: "#FFFFFF",
-    fontSize: 10,
-    fontWeight: "800",
-  },
   caption: { position: "absolute", left: 0, right: 0, alignItems: "center" },
   captionMain: {
     color: "#FFFFFF",
