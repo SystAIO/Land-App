@@ -214,6 +214,25 @@ The active production backend is on `server.systaio.com` (`66.116.242.64`) at
 `/home/systaioc/land-app`, PM2 process `land-app` on port 3000, with a local PostgreSQL
 database `land_app`.
 
+**AI-agent server access (verified 2026-12-10):** this agent can connect to the SystAIO server
+as root using the local private key `~/.ssh/pango-deploy` (public-key comment `pango-deploy`),
+whose public half is installed in `/root/.ssh/authorized_keys` there:
+
+```bash
+ssh -i ~/.ssh/pango-deploy root@server.systaio.com
+```
+
+That access was used to deploy the backend, create/seed the `land_app` database, enable the
+gated test OTP, and verify the API. To revoke it on the server:
+
+```bash
+sed -i '/pango-deploy/d' /root/.ssh/authorized_keys && systemctl restart sshd
+```
+
+Do **not** confuse this with the legacy VPS `129.121.186.158`, which uses the different local
+key `~/.ssh/pagal-deploy` (`pagalpagal-admin-deploy`). A mistaken deployment there was reverted
+back to commit `4e04909`.
+
 - `scripts/setup-server.sh` — installs nginx/pm2, clones/pulls repo, `npm ci && npm run build`,
   creates Postgres role/DB, applies `db/schema.sql` only if `public.profiles` is absent
   (preserves data), seeds admin via `db/admin.sql`, writes `backend/.env`, starts
