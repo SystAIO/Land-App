@@ -60,7 +60,8 @@ const router = express.Router();
 
 router.get('/health', (_req, res) => res.json({ ok: true, dir: UPLOAD_DIR }));
 // Mounted before the global 2mb JSON parser: photos need a larger body.
-router.post('/image', express.json({ limit: '13mb' }), generalLimiter, authMiddleware, uploadImage);
+// base64 adds ~33% overhead, so allow up to ~16mb of encoded data for a 12mb photo.
+router.post('/image', express.json({ limit: '18mb' }), generalLimiter, authMiddleware, uploadImage);
 
 // Returned URLs are fetched directly by the app, potentially from another origin.
 const serveUploads = express.static(UPLOAD_DIR, {
