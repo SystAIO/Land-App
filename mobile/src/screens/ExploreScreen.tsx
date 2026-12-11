@@ -380,21 +380,6 @@ export function ExploreScreen({ navigation, route }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [city]);
 
-  const focusProperty = (id: string) => {
-    const property = visible.find((entry) => entry.id === id);
-    if (!property) return;
-    setSelectedId(id);
-    mapRef.current?.animateToRegion(
-      {
-        latitude: property.latitude,
-        longitude: property.longitude,
-        latitudeDelta: 0.025,
-        longitudeDelta: 0.025,
-      },
-      300
-    );
-  };
-
   const showRealPins = introPhase === "reveal" || introPhase === "done";
 
   return (
@@ -438,10 +423,14 @@ export function ExploreScreen({ navigation, route }: Props) {
                     latitude: property.latitude,
                     longitude: property.longitude,
                   }}
-                  onPress={() => focusProperty(property.id)}
+                  onPress={() => {
+                    setSelectedId(property.id);
+                    navigation.navigate("PropertyDetail", { id: property.id });
+                  }}
                   anchor={{ x: 0.5, y: 1 }}
                   tracksViewChanges
                 >
+                  <View pointerEvents="none">
                   <Animated.View style={{ opacity: realPinsOpacity }}>
                     <View style={styles.pinWrap}>
                       <View style={[styles.pin, active && styles.pinActive, own && styles.pinOwn]}>
@@ -471,6 +460,7 @@ export function ExploreScreen({ navigation, route }: Props) {
                       />
                     </View>
                   </Animated.View>
+                  </View>
                 </Marker>
               );
             })
