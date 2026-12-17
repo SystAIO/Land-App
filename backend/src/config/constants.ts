@@ -75,6 +75,7 @@ export interface ListingInput {
   longitude: number;
   boundary: unknown[];
   nearby_landmarks: unknown[];
+  boundary_details: { label: string; value: string }[];
   front_feet: string | null;
   youtube_url: string | null;
   images: string[];
@@ -140,6 +141,21 @@ export function validateListingBody(body: unknown): ValidationResult<ListingInpu
       longitude: Number(lng),
       boundary: Array.isArray(input.boundary) ? input.boundary : [],
       nearby_landmarks: Array.isArray(input.nearby_landmarks) ? input.nearby_landmarks : [],
+      boundary_details: Array.isArray(input.boundary_details)
+        ? input.boundary_details
+            .filter(
+              (item): item is { label: string; value: string } =>
+                Boolean(item) &&
+                typeof item === 'object' &&
+                typeof (item as { label?: unknown }).label === 'string' &&
+                typeof (item as { value?: unknown }).value === 'string'
+            )
+            .map((item) => ({
+              label: item.label.trim().slice(0, 60),
+              value: item.value.trim().slice(0, 40),
+            }))
+            .filter((item) => item.label.length > 0 && item.value.length > 0)
+        : [],
       front_feet:
         typeof input.front_feet === 'string' && input.front_feet.trim()
           ? input.front_feet.trim()

@@ -364,9 +364,17 @@ export function PropertyDetailScreen({ navigation, route }: Props) {
             />
           </View>
 
-          {property.front_feet ? (
+          {property.boundary_details?.length || property.front_feet ? (
             <View style={styles.frontRow}>
-              <Text style={styles.frontText}>Front: {property.front_feet} ft</Text>
+              {property.boundary_details?.length ? (
+                property.boundary_details.map((detail, index) => (
+                  <Text key={`detail-${index}`} style={styles.frontText}>
+                    {detail.label}: {detail.value} ft
+                  </Text>
+                ))
+              ) : (
+                <Text style={styles.frontText}>Front: {property.front_feet} ft</Text>
+              )}
             </View>
           ) : null}
 
@@ -799,9 +807,10 @@ const styles = StyleSheet.create({
     marginTop: 10,
     alignSelf: "flex-start",
     backgroundColor: colors.primaryTint,
-    borderRadius: radii.pill,
+    borderRadius: radii.md,
     paddingHorizontal: 11,
     paddingVertical: 6,
+    gap: 3,
   },
   frontText: {
     fontSize: 11,

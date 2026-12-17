@@ -34,6 +34,11 @@ export type NearbyLandmark = {
   distance: string;
 };
 
+export type BoundaryDetail = {
+  label: string;
+  value: string;
+};
+
 export type PropertyImage = {
   id: string;
   uri: string;
@@ -70,6 +75,8 @@ export type Property = {
   nearby_landmarks: NearbyLandmark[];
   /** Frontage exactly as the seller entered it, e.g. "40" for "Front: 40 ft". */
   front_feet?: string | null;
+  /** Free-form plot measurements, e.g. Front / Back / Length / Width. */
+  boundary_details?: BoundaryDetail[] | null;
   status: PropertyStatus;
   admin_note?: string | null;
   is_featured: boolean;

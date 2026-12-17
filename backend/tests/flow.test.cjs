@@ -170,6 +170,11 @@ const LISTING = {
   ],
   youtube_url: 'https://youtube.com/watch?v=qa-only',
   nearby_landmarks: [{ name: 'QA School', distance: '1 km' }],
+  boundary_details: [
+    { label: 'Front', value: '40' },
+    { label: 'Back', value: '45' },
+    { label: 'Length', value: '60' },
+  ],
   front_feet: '40',
 };
 
@@ -229,6 +234,9 @@ test('seller -> admin -> buyer flow (test data only)', async (t) => {
     assert.equal(row.price, LISTING.price);
     assert.equal(row.area_unit, 'dismil');
     assert.equal(row.front_feet, '40');
+    assert.equal(row.boundary_details.length, 3);
+    assert.equal(row.boundary_details[1].label, 'Back');
+    assert.equal(row.boundary_details[2].value, '60');
     assert.equal(row.property_type, 'on_road');
     assert.equal(row.images.length, 4);
     assert.equal(row.boundary.length, 4);

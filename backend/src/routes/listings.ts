@@ -85,9 +85,9 @@ router.post(
       `INSERT INTO properties (
          title, description, listing_type, property_type, price, area_value, area_unit,
          address, locality, city, state, pincode, latitude, longitude,
-         boundary, nearby_landmarks, front_feet, youtube_url, images, owner_id, status
+         boundary, nearby_landmarks, front_feet, boundary_details, youtube_url, images, owner_id, status
        ) VALUES (
-         $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,'draft'
+         $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,'draft'
        )
        RETURNING id`,
       [
@@ -108,6 +108,7 @@ router.post(
         JSON.stringify(value!.boundary),
         JSON.stringify(value!.nearby_landmarks),
         value!.front_feet,
+        JSON.stringify(value!.boundary_details),
         value!.youtube_url,
         value!.images,
         req.user!.id,
@@ -141,7 +142,7 @@ router.put(
     const allowed = [
       'title','description','listing_type','property_type','price','area_value','area_unit',
       'address','locality','city','state','pincode','latitude','longitude',
-      'boundary','nearby_landmarks','front_feet','youtube_url','images',
+      'boundary','nearby_landmarks','front_feet','boundary_details','youtube_url','images',
     ] as const;
     const updates = (req.body ?? {}) as Record<string, unknown>;
     const fields = Object.keys(updates).filter((key) =>
@@ -152,12 +153,12 @@ router.put(
     }
 
     const setClause = fields.map((field, i) => {
-      if (field === 'boundary' || field === 'nearby_landmarks')
+      if (field === 'boundary' || field === 'nearby_landmarks' || field === 'boundary_details')
         return `${field} = $${i + 1}::jsonb`;
       return `${field} = $${i + 1}`;
     });
     const values: unknown[] = fields.map((field) => {
-      if (field === 'boundary' || field === 'nearby_landmarks') {
+      if (field === 'boundary' || field === 'nearby_landmarks' || field === 'boundary_details') {
         return JSON.stringify(Array.isArray(updates[field]) ? updates[field] : []);
       }
       return updates[field];

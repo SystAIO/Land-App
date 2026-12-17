@@ -53,6 +53,7 @@ const mapProperty = (row: Record<string, unknown>): Property => {
     images: asArray(row.images, []).filter((image): image is string => typeof image === "string"),
     boundary: asArray(row.boundary, []) as Property["boundary"],
     nearby_landmarks: asArray(row.nearby_landmarks, []) as Property["nearby_landmarks"],
+    boundary_details: asArray(row.boundary_details, []) as Property["boundary_details"],
     front_feet: row.front_feet == null ? null : String(row.front_feet),
     price: Number(row.price ?? 0),
     area_value: Number(row.area_value ?? 0),

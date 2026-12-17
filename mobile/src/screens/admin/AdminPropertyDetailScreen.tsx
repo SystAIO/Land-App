@@ -458,6 +458,23 @@ export function AdminPropertyDetailScreen({ navigation, route }: Props) {
             />
           </View>
 
+          {property.boundary_details?.length ? (
+            <>
+              <SectionHeader title="Boundary details" />
+              <View style={styles.checkCard}>
+                {property.boundary_details.map((detail, index) => (
+                  <View key={`admin-detail-${index}`} style={styles.checkRow}>
+                    <Ruler size={14} color={colors.primary} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.checkLabel}>{detail.label}</Text>
+                      <Text style={styles.checkDetail}>{detail.value} ft</Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
+            </>
+          ) : null}
+
           <SectionHeader title="Seller’s description" />
           <View style={styles.descriptionCard}>
             <Text style={styles.description}>{property.description}</Text>

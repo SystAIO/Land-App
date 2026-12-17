@@ -90,6 +90,8 @@ create table public.properties (
   nearby_landmarks jsonb not null default '[]'::jsonb
     check (jsonb_typeof(nearby_landmarks) = 'array'),
   front_feet text,
+  boundary_details jsonb not null default '[]'::jsonb
+    check (jsonb_typeof(boundary_details) = 'array'),
   status text not null default 'draft'
     check (status in ('draft', 'pending', 'approved', 'declined')),
   admin_note text,

@@ -32,6 +32,7 @@ export interface PropertyRow {
   images: unknown;
   nearby_landmarks: unknown;
   front_feet: string | null;
+  boundary_details: unknown;
   status: string;
   admin_note: string | null;
   is_featured: boolean | null;
@@ -90,6 +91,7 @@ export function publicProperty(row: PropertyRow) {
   const imagesRaw = row.images;
   const boundaryRaw = row.boundary;
   const landmarksRaw = row.nearby_landmarks;
+  const detailsRaw = row.boundary_details;
 
   return {
     ...row,
@@ -103,6 +105,7 @@ export function publicProperty(row: PropertyRow) {
       : [],
     boundary: Array.isArray(boundaryRaw) ? boundaryRaw : [],
     nearby_landmarks: Array.isArray(landmarksRaw) ? landmarksRaw : [],
+    boundary_details: Array.isArray(detailsRaw) ? detailsRaw : [],
     owner,
     owner_name: owner?.name,
     owner_phone: owner?.phone,
