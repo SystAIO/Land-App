@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   Alert,
   Image,
@@ -41,12 +41,13 @@ type Props = CompositeScreenProps<
 >;
 
 export function AdminApprovalsScreen({ navigation }: Props) {
-  const { pending, refreshing, refresh, error, setStatus } = useAdmin();
+  const { pending, refreshing, refresh, error, setStatus, unreadCount } = useAdmin();
   const { profile } = useAuth();
   const { showToast } = useToast();
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [declining, setDeclining] = useState<Property | null>(null);
   const [declineBusy, setDeclineBusy] = useState(false);
+  const actionRef = useRef(false);
 
   const approve = (property: Property) => {
     Alert.alert(
@@ -57,6 +58,8 @@ export function AdminApprovalsScreen({ navigation }: Props) {
         {
           text: "Approve",
           onPress: async () => {
+            if (actionRef.current) return;
+            actionRef.current = true;
             setApprovingId(property.id);
             try {
               await setStatus(property.id, "approved");
@@ -69,6 +72,7 @@ export function AdminApprovalsScreen({ navigation }: Props) {
                 "error"
               );
             } finally {
+              actionRef.current = false;
               setApprovingId(null);
             }
           },
@@ -78,7 +82,8 @@ export function AdminApprovalsScreen({ navigation }: Props) {
   };
 
   const decline = async (note: string) => {
-    if (!declining) return;
+    if (!declining || actionRef.current) return;
+    actionRef.current = true;
     setDeclineBusy(true);
     try {
       await setStatus(declining.id, "declined", note);
@@ -90,6 +95,7 @@ export function AdminApprovalsScreen({ navigation }: Props) {
         "error"
       );
     } finally {
+      actionRef.current = false;
       setDeclineBusy(false);
     }
   };
@@ -98,6 +104,8 @@ export function AdminApprovalsScreen({ navigation }: Props) {
     <AdminShell
       title="Approval queue"
       subtitle="Oldest submissions first. Approve carefully — the feed is public."
+      onNotifications={() => navigation.navigate("AdminNotifications")}
+      unreadCount={unreadCount}
       right={
         <View style={styles.queuePill}>
           <Clock size={11} color={colors.gold} />
@@ -296,7 +304,7 @@ export function AdminApprovalsScreen({ navigation }: Props) {
             <Text style={styles.emptyTitle}>Everything is reviewed</Text>
             <Text style={styles.emptyBody}>
               There are no listings waiting for approval. New submissions appear here as soon as
-              the seller completes the listing fee.
+              a seller submits them.
             </Text>
             <View style={styles.emptyTip}>
               <Clock size={14} color={colors.goldDeep} />

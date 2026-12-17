@@ -20,13 +20,10 @@ import {
   ChevronRight,
   Clock,
   ClipboardCheck,
-  IndianRupee,
   LandPlot,
   ListChecks,
   LogOut,
   ShieldCheck,
-  Sparkles,
-  TrendingUp,
   Users,
 } from "lucide-react-native";
 
@@ -42,7 +39,7 @@ import { colors, radii, shadow, spacing } from "../../constants/theme";
 import { useAdmin } from "../../context/AdminContext";
 import { useAuth } from "../../context/AuthContext";
 import type { AdminStackParamList, AdminTabParamList } from "../../navigation/types";
-import { formatPrice, formatPriceFull, timeAgo } from "../../utils/format";
+import { formatPrice, timeAgo } from "../../utils/format";
 
 type Props = CompositeScreenProps<
   BottomTabScreenProps<AdminTabParamList, "Overview">,
@@ -51,7 +48,7 @@ type Props = CompositeScreenProps<
 
 export function AdminOverviewScreen({ navigation }: Props) {
   const { profile, signOut, isDemo } = useAuth();
-  const { stats, pending, data, loading, refreshing, refresh, error } = useAdmin();
+  const { stats, pending, data, loading, refreshing, refresh, error, unreadCount } = useAdmin();
 
   const confirmSignOut = () => {
     Alert.alert(
@@ -65,7 +62,6 @@ export function AdminOverviewScreen({ navigation }: Props) {
   };
 
   const recentProperties = data.properties.slice(0, 4);
-  const recentPayments = data.payments.slice(0, 3);
   const oldest = pending[0];
   const mixTotal = Math.max(1, stats.totalListings);
   const approvedPct = Math.round((stats.approved / mixTotal) * 100);
@@ -76,7 +72,9 @@ export function AdminOverviewScreen({ navigation }: Props) {
   return (
     <AdminShell
       title={`Good to see you, ${firstName}.`}
-      subtitle="The live pulse of listings, people and listing-fee revenue."
+      subtitle="The live pulse of listings and people on the marketplace."
+      onNotifications={() => navigation.navigate("AdminNotifications")}
+      unreadCount={unreadCount}
       right={
         <AdminHeaderButton
           icon={<LogOut size={17} color={colors.white} />}
@@ -159,7 +157,7 @@ export function AdminOverviewScreen({ navigation }: Props) {
               <View style={{ flex: 1 }}>
                 <Text style={styles.clearedTitle}>Approval queue is clear</Text>
                 <Text style={styles.clearedSub}>
-                  New submissions will appear here the moment they’re paid for.
+                  New submissions will appear here the moment a seller submits them.
                 </Text>
               </View>
             </View>
@@ -188,14 +186,6 @@ export function AdminOverviewScreen({ navigation }: Props) {
               sub={`${stats.owners} owners · ${stats.brokers} brokers · ${stats.browsers} browsers`}
               tone="violet"
               onPress={() => navigation.navigate("Users")}
-            />
-            <AdminMetric
-              icon={<IndianRupee size={17} color={colors.success} />}
-              label="Listing revenue"
-              value={formatPriceFull(stats.revenue)}
-              sub={`${stats.paidListings} paid · ${stats.freeListings} free`}
-              tone="success"
-              onPress={() => navigation.navigate("Payments")}
             />
           </View>
 
@@ -325,56 +315,6 @@ export function AdminOverviewScreen({ navigation }: Props) {
             ))}
           </View>
 
-          <AdminSectionHeader
-            title="Recent payments"
-            sub="Listing fees processed through Razorpay."
-            actionLabel="All payments"
-            onAction={() => navigation.navigate("Payments")}
-          />
-          <View style={styles.paymentsCard}>
-            {recentPayments.length ? (
-              recentPayments.map((payment, index) => (
-                <View
-                  key={payment.id}
-                  style={[
-                    styles.paymentRow,
-                    index === recentPayments.length - 1 && { borderBottomWidth: 0 },
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.paymentIcon,
-                      {
-                        backgroundColor:
-                          payment.kind === "free_listing" ? colors.goldSoft : colors.successSoft,
-                      },
-                    ]}
-                  >
-                    {payment.kind === "free_listing" ? (
-                      <Sparkles size={14} color={colors.goldDeep} />
-                    ) : (
-                      <IndianRupee size={14} color={colors.success} />
-                    )}
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.paymentTitle} numberOfLines={1}>
-                      {payment.user_name ?? "SystIO user"} · {payment.property_title ?? "Listing"}
-                    </Text>
-                    <Text style={styles.paymentMeta}>
-                      {payment.kind === "free_listing" ? "Free listing" : "Listing fee"} ·{" "}
-                      {timeAgo(payment.paid_at ?? payment.created_at)}
-                    </Text>
-                  </View>
-                  <Text style={styles.paymentAmount}>
-                    {payment.kind === "free_listing" ? "FREE" : formatPriceFull(payment.amount / 100)}
-                  </Text>
-                </View>
-              ))
-            ) : (
-              <Text style={styles.noPayments}>No payments yet.</Text>
-            )}
-          </View>
-
           <View style={styles.quickGrid}>
             <QuickAction
               icon={<ClipboardCheck size={18} color={colors.primary} />}
@@ -393,12 +333,6 @@ export function AdminOverviewScreen({ navigation }: Props) {
               title="Users"
               sub={`${stats.totalUsers} accounts`}
               onPress={() => navigation.navigate("Users")}
-            />
-            <QuickAction
-              icon={<TrendingUp size={18} color={colors.success} />}
-              title="Payments"
-              sub={`${stats.paidListings + stats.freeListings} receipts`}
-              onPress={() => navigation.navigate("Payments")}
             />
           </View>
 

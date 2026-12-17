@@ -1,7 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
+import { CITIES, normalizeCityKey, type CityEntry } from "../constants/catalog";
 import { SEED_OWNER_PROFILES, SEED_PAYMENTS, SEED_PROPERTIES } from "../data/demoData";
-import type { AccountRole, Payment, Profile, Property } from "../types";
+import type { AccountRole, Payment, Profile, Property, UserRole } from "../types";
 import { DEMO_ADMIN_EMAIL, DEMO_ADMIN_PASSWORD } from "../lib/env";
 
 const KEYS = {
@@ -12,6 +13,8 @@ const KEYS = {
   session: "systio.demo.session.v1",
   pendingPhone: "systio.demo.pending-phone.v1",
   adminSession: "systio.demo.admin-session.v1",
+  roles: "systio.demo.roles.v1",
+  cities: "systio.demo.cities.v1",
 } as const;
 
 export const DEMO_ADMIN_PROFILE: Profile = {
@@ -97,12 +100,46 @@ async function demoSetAccounts(accounts: Profile[]): Promise<void> {
 /** Seed owners + real demo accounts, de-duplicated by id. */
 export async function demoGetAllProfiles(): Promise<Profile[]> {
   const accounts = await demoGetAccounts();
+  const overrides = await readJson<Record<string, UserRole>>(KEYS.roles, {});
   const seen = new Set<string>();
-  return [...SEED_OWNER_PROFILES, ...accounts].filter((profile) => {
-    if (seen.has(profile.id)) return false;
-    seen.add(profile.id);
+  return [...SEED_OWNER_PROFILES, ...accounts]
+    .map((profile) =>
+      overrides[profile.id] ? { ...profile, role: overrides[profile.id] } : profile
+    )
+    .filter((profile) => {
+      if (seen.has(profile.id)) return false;
+      seen.add(profile.id);
+      return true;
+    });
+}
+
+/** Built-in cities plus any approved-listing cities created in demo mode. */
+export async function demoGetCities(): Promise<CityEntry[]> {
+  const custom = await readJson<CityEntry[]>(KEYS.cities, []);
+  const merged = [...CITIES, ...custom];
+  const seen = new Set<string>();
+  return merged.filter((entry) => {
+    const key = normalizeCityKey(entry.city);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
     return true;
   });
+}
+
+/** Adds a city after admin approval, de-duplicated by normalised name. */
+export async function demoAddCity(entry: CityEntry): Promise<void> {
+  const custom = await readJson<CityEntry[]>(KEYS.cities, []);
+  const key = normalizeCityKey(entry.city);
+  if (!key || CITIES.some((city) => normalizeCityKey(city.city) === key)) return;
+  if (custom.some((city) => normalizeCityKey(city.city) === key)) return;
+  await writeJson(KEYS.cities, [...custom, entry]);
+}
+
+/** Demo-mode role changes (admin console) persist as an override map. */
+export async function demoSetUserRole(userId: string, role: UserRole): Promise<void> {
+  const overrides = await readJson<Record<string, UserRole>>(KEYS.roles, {});
+  overrides[userId] = role;
+  await writeJson(KEYS.roles, overrides);
 }
 
 export async function demoGetCurrentProfile(): Promise<Profile | null> {

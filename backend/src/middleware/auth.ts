@@ -1,5 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 
+import { query } from '../db/pool';
+import asyncHandler from '../utils/asyncHandler';
 import { verifyToken } from '../utils/crypto';
 
 export interface AuthedRequest extends Request {
@@ -30,14 +32,22 @@ export function authMiddleware(
   }
 }
 
-export function adminMiddleware(
-  req: AuthedRequest,
-  res: Response,
-  next: NextFunction
-): void {
-  if (req.user?.role !== 'admin') {
-    res.status(403).json({ error: 'Admin access required' });
-    return;
+/**
+ * Admin rights are read from the database, not from the token's role claim.
+ * A demoted admin therefore loses access immediately instead of keeping it
+ * until their 30-day JWT expires.
+ */
+export const adminMiddleware = asyncHandler(
+  async (req: Request, res: Response, next: NextFunction) => {
+    const userId = (req as AuthedRequest).user!.id;
+    const { rows } = await query<{ role: string }>(
+      'SELECT role FROM profiles WHERE id = $1',
+      [userId]
+    );
+    if (rows.length === 0 || rows[0].role !== 'admin') {
+      res.status(403).json({ error: 'Admin access required' });
+      return;
+    }
+    next();
   }
-  next();
-}
+);

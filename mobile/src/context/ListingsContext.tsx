@@ -8,9 +8,11 @@ import React, {
 } from "react";
 
 import { useAuth } from "./AuthContext";
+import { CITIES, normalizeCityKey, type CityEntry } from "../constants/catalog";
 import type { Property } from "../types";
 import {
   deleteProperty,
+  fetchCities,
   fetchFavoriteIds,
   fetchMyProperties,
   fetchProperties,
@@ -20,6 +22,7 @@ import {
 type ListingsContextValue = {
   properties: Property[];
   myProperties: Property[];
+  cities: CityEntry[];
   favoriteIds: string[];
   loading: boolean;
   refreshing: boolean;
@@ -35,6 +38,7 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
   const { profile, refreshProfile } = useAuth();
   const [properties, setProperties] = useState<Property[]>([]);
   const [myProperties, setMyProperties] = useState<Property[]>([]);
+  const [cities, setCities] = useState<CityEntry[]>(CITIES);
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -49,14 +53,24 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
       if (!silent) setRefreshing(true);
       setError(null);
       try {
-        const [publicProperties, ownProperties, favorites] = await Promise.all([
+        const [publicProperties, ownProperties, favorites, cityList] = await Promise.all([
           fetchProperties(),
           fetchMyProperties(profile.id),
           fetchFavoriteIds(profile.id),
+          fetchCities(),
         ]);
         setProperties(publicProperties);
         setMyProperties(ownProperties);
         setFavoriteIds(favorites);
+        const seen = new Set<string>();
+        setCities(
+          [...CITIES, ...cityList].filter((entry) => {
+            const key = normalizeCityKey(entry.city);
+            if (!key || seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          })
+        );
       } catch (loadError) {
         setError(loadError instanceof Error ? loadError.message : "Could not load properties.");
       } finally {
@@ -112,6 +126,7 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
     () => ({
       properties,
       myProperties,
+      cities,
       favoriteIds,
       loading,
       refreshing,
@@ -123,6 +138,7 @@ export function ListingsProvider({ children }: { children: React.ReactNode }) {
     [
       properties,
       myProperties,
+      cities,
       favoriteIds,
       loading,
       refreshing,

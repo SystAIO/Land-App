@@ -6,7 +6,9 @@ export const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const PINCODE_RE = /^[1-9][0-9]{5}$/;
 
-export const PROPERTY_TYPES = ['plot', 'flat', 'house', 'commercial', 'agricultural'] as const;
+export const PROPERTY_TYPES = [
+  'plot', 'flat', 'house', 'commercial', 'agricultural', 'on_road',
+] as const;
 export const LISTING_TYPES = ['sale', 'rent'] as const;
 export const AREA_UNITS = ['sqft', 'sqm', 'acre', 'kattha', 'dismil', 'bigha'] as const;
 export const SELF_ROLES = ['owner', 'broker', 'browse'] as const;
@@ -24,6 +26,31 @@ export function isValidUuid(value: unknown): value is string {
 
 export function isValidIndianPhone(value: string): boolean {
   return typeof value === 'string' && INDIAN_MOBILE.test(value);
+}
+
+/** Stable key used to de-duplicate city names typed by sellers. */
+export function cityNameKey(input: unknown): string {
+  const key = String(input ?? '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+  const aliases: Record<string, string> = {
+    bangalore: 'bengaluru',
+    bombay: 'mumbai',
+    madras: 'chennai',
+    calcutta: 'kolkata',
+    banaras: 'varanasi',
+    'dhanbad city': 'dhanbad',
+  };
+  return aliases[key] ?? key;
+}
+
+/** Display form: collapsed spaces and a capital first letter. */
+export function cityDisplayName(input: unknown): string {
+  const name = String(input ?? '')
+    .trim()
+    .replace(/\s+/g, ' ');
+  return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 export function normalizePhone(input: unknown): string {
@@ -48,6 +75,7 @@ export interface ListingInput {
   longitude: number;
   boundary: unknown[];
   nearby_landmarks: unknown[];
+  front_feet: string | null;
   youtube_url: string | null;
   images: string[];
 }
@@ -68,14 +96,10 @@ export function validateListingBody(body: unknown): ValidationResult<ListingInpu
   const lat = Number(input.latitude);
   const lng = Number(input.longitude);
 
-  if (
-    typeof input.title !== 'string' ||
-    input.title.trim().length < 6 ||
-    input.title.trim().length > 140
-  )
-    errors.title = 'Title must be between 6 and 140 characters';
-  if (typeof input.description !== 'string' || input.description.length > 5000)
-    errors.description = 'Description is required (max 5000 characters)';
+  if (typeof input.title !== 'string' || !input.title.trim())
+    errors.title = 'Title is required';
+  if (typeof input.description !== 'string')
+    errors.description = 'Description is required';
   if (!(PROPERTY_TYPES as readonly string[]).includes(input.property_type as string))
     errors.property_type = 'Invalid property type';
   if (!(LISTING_TYPES as readonly string[]).includes(input.listing_type as string))
@@ -116,6 +140,10 @@ export function validateListingBody(body: unknown): ValidationResult<ListingInpu
       longitude: Number(lng),
       boundary: Array.isArray(input.boundary) ? input.boundary : [],
       nearby_landmarks: Array.isArray(input.nearby_landmarks) ? input.nearby_landmarks : [],
+      front_feet:
+        typeof input.front_feet === 'string' && input.front_feet.trim()
+          ? input.front_feet.trim()
+          : null,
       youtube_url:
         input.youtube_url && String(input.youtube_url).trim()
           ? String(input.youtube_url).trim()

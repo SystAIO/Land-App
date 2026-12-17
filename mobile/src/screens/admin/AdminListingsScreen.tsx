@@ -63,7 +63,7 @@ function statusLabel(status: PropertyStatus) {
 }
 
 export function AdminListingsScreen({ navigation }: Props) {
-  const { data, loading, refreshing, refresh, error } = useAdmin();
+  const { data, loading, refreshing, refresh, error, unreadCount } = useAdmin();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
 
@@ -97,6 +97,8 @@ export function AdminListingsScreen({ navigation }: Props) {
     <AdminShell
       title="All listings"
       subtitle="Search the catalogue, jump into any listing and moderate it."
+      onNotifications={() => navigation.navigate("AdminNotifications")}
+      unreadCount={unreadCount}
       right={
         <View style={styles.countPill}>
           <LandPlot size={12} color={colors.gold} />

@@ -11,13 +11,10 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { LinearGradient } from "expo-linear-gradient";
 import type { CompositeScreenProps } from "@react-navigation/native";
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import {
-  ChevronRight,
-  Crown,
   Eye,
   LandPlot,
   MapPin,
@@ -28,7 +25,6 @@ import {
 } from "lucide-react-native";
 
 import { EmptyState } from "../components/EmptyState";
-import { PaymentModal } from "../components/PaymentModal";
 import { Chip } from "../components/Pills";
 import { StatusPill } from "../components/Pills";
 import { HeaderIcon, PrimaryButton } from "../components/Buttons";
@@ -55,7 +51,7 @@ const FILTERS: { id: PropertyStatus | "all"; label: string }[] = [
 
 export function MyListingsScreen({ navigation }: Props) {
   const { width } = useWindowDimensions();
-  const { profile, refreshProfile } = useAuth();
+  const { profile } = useAuth();
   const {
     myProperties,
     loading,
@@ -65,8 +61,6 @@ export function MyListingsScreen({ navigation }: Props) {
   } = useListings();
   const { showToast } = useToast();
   const [filter, setFilter] = useState<PropertyStatus | "all">("all");
-  const [payProperty, setPayProperty] = useState<Property | null>(null);
-  const [paymentVisible, setPaymentVisible] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const counts = useMemo(
@@ -91,7 +85,7 @@ export function MyListingsScreen({ navigation }: Props) {
   const confirmDelete = (property: Property) => {
     Alert.alert(
       "Delete listing?",
-      `“${property.title}” will be removed permanently. Your free-listing benefit is not reset — the next listing will still cost ₹100 if the free one was already used.`,
+      `“${property.title}” will be removed permanently. This cannot be undone.`,
       [
         { text: "Keep listing", style: "cancel" },
         {
@@ -116,11 +110,6 @@ export function MyListingsScreen({ navigation }: Props) {
         },
       ]
     );
-  };
-
-  const openPayment = (property: Property) => {
-    setPayProperty(property);
-    setPaymentVisible(true);
   };
 
   const canCreate = Boolean(profile);
@@ -148,7 +137,7 @@ export function MyListingsScreen({ navigation }: Props) {
                 ? `${myProperties.length} ${
                     myProperties.length === 1 ? "property" : "properties"
                   } · ${counts.approved} live`
-                : "Track approvals, edits and payments in one place."}
+                : "Track approvals and edits in one place."}
             </Text>
           </View>
           <HeaderIcon
@@ -157,55 +146,6 @@ export function MyListingsScreen({ navigation }: Props) {
             icon={<Plus size={21} color={colors.primary} strokeWidth={2.6} />}
           />
         </View>
-
-        <Pressable
-          onPress={() => navigation.navigate("Subscription")}
-          style={({ pressed }) => [{ opacity: pressed ? 0.94 : 1 }]}
-        >
-          {profile?.free_listing_used ? (
-            <LinearGradient
-              colors={[colors.violetSoft, "#F7F4FF"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.planCard}
-            >
-              <View style={styles.planTop}>
-                <View style={[styles.planIcon, { backgroundColor: "#E7E2FF" }]}>
-                  <Crown size={20} color={colors.violet} strokeWidth={2} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.planTitle}>Free listing used</Text>
-                  <Text style={styles.planBody}>
-                    Additional listings are ₹100 each. Your free benefit does not reset when
-                    you delete a property.
-                  </Text>
-                </View>
-                <ChevronRight size={17} color={colors.violet} />
-              </View>
-            </LinearGradient>
-          ) : (
-            <View style={styles.planCardGold}>
-              <View style={styles.planTop}>
-                <View style={[styles.planIcon, { backgroundColor: "#FBEDC5" }]}>
-                  <Sparkles size={20} color={colors.goldDeep} strokeWidth={2} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <View style={styles.freeRow}>
-                    <Text style={styles.planTitleGold}>Your first listing is free</Text>
-                    <View style={styles.freeBadge}>
-                      <Text style={styles.freeBadgeText}>₹0</Text>
-                    </View>
-                  </View>
-                  <Text style={styles.planBodyGold}>
-                    List your first property with no payment. After that, every listing is
-                    just ₹100.
-                  </Text>
-                </View>
-                <ChevronRight size={17} color={colors.goldDeep} />
-              </View>
-            </View>
-          )}
-        </Pressable>
 
         <View style={styles.statsRow}>
           <Stat label="TOTAL" value={counts.all} tint={colors.ink} />
@@ -256,7 +196,7 @@ export function MyListingsScreen({ navigation }: Props) {
                   navigation.navigate("ListProperty", { editId: property.id })
                 }
                 onDelete={() => confirmDelete(property)}
-                onPay={() => openPayment(property)}
+                onPay={() => navigation.navigate("ListProperty", { editId: property.id })}
               />
             ))
           ) : myProperties.length ? (
@@ -293,21 +233,6 @@ export function MyListingsScreen({ navigation }: Props) {
         </Text>
       </ScrollView>
 
-      <PaymentModal
-        visible={paymentVisible}
-        property={payProperty}
-        onClose={() => {
-          setPaymentVisible(false);
-          refresh(true);
-        }}
-        onSuccess={async () => {
-          setPaymentVisible(false);
-          setPayProperty(null);
-          await refresh(true);
-          await refreshProfile();
-          showToast("Listing submitted for review.", "success");
-        }}
-      />
     </SafeAreaView>
   );
 }
@@ -407,7 +332,7 @@ function ListingRow({
             }}
             style={[styles.action, styles.actionPrimary]}
             accessibilityRole="button"
-            accessibilityLabel="Complete listing payment"
+            accessibilityLabel="Complete listing"
           >
             <Sparkles size={14} color={colors.white} />
             <Text style={[styles.actionText, { color: colors.white }]}>Complete listing</Text>

@@ -3,13 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import {
-  ClipboardCheck,
-  IndianRupee,
-  LayoutDashboard,
-  ListChecks,
-  Users,
-} from "lucide-react-native";
+import { ClipboardCheck, LayoutDashboard, ListChecks, Users } from "lucide-react-native";
 
 import { colors } from "../constants/theme";
 import { useAdmin } from "../context/AdminContext";
@@ -17,7 +11,6 @@ import type { AdminTabParamList } from "./types";
 import { AdminApprovalsScreen } from "../screens/admin/AdminApprovalsScreen";
 import { AdminListingsScreen } from "../screens/admin/AdminListingsScreen";
 import { AdminOverviewScreen } from "../screens/admin/AdminOverviewScreen";
-import { AdminPaymentsScreen } from "../screens/admin/AdminPaymentsScreen";
 import { AdminUsersScreen } from "../screens/admin/AdminUsersScreen";
 
 const Tab = createBottomTabNavigator<AdminTabParamList>();
@@ -45,11 +38,6 @@ export function AdminTabs() {
         options={{ title: "Listings" }}
       />
       <Tab.Screen name="Users" component={AdminUsersScreen} options={{ title: "Users" }} />
-      <Tab.Screen
-        name="Payments"
-        component={AdminPaymentsScreen}
-        options={{ title: "Payments" }}
-      />
     </Tab.Navigator>
   );
 }
@@ -59,7 +47,7 @@ function AdminTabIcon({ name, color }: { name: string; color: string }) {
   if (name === "Approvals") return <ClipboardCheck size={19} color={color} strokeWidth={2.2} />;
   if (name === "AdminListings") return <ListChecks size={19} color={color} strokeWidth={2.2} />;
   if (name === "Users") return <Users size={19} color={color} strokeWidth={2.2} />;
-  return <IndianRupee size={19} color={color} strokeWidth={2.2} />;
+  return <ListChecks size={19} color={color} strokeWidth={2.2} />;
 }
 
 function AdminTabBar({ state, descriptors, navigation }: BottomTabBarProps) {

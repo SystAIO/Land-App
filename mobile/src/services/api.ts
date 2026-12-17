@@ -1,5 +1,6 @@
-import { DEMO_MODE, LISTING_FEE_RUPEES } from "../lib/env";
+import { DEMO_MODE, LISTING_FEE_RUPEES, PAYMENTS_ENABLED } from "../lib/env";
 import { apiFetch } from "../lib/api";
+import type { CityEntry } from "../constants/catalog";
 import type {
   AdminData,
   CheckoutSession,
@@ -9,10 +10,13 @@ import type {
   Property,
   PropertyImage,
   PropertyStatus,
+  UserRole,
 } from "../types";
 import {
+  demoAddCity,
   demoFindProfileByPhone,
   demoGetAllProfiles,
+  demoGetCities,
   demoGetCurrentProfile,
   demoGetFavorites,
   demoGetPayments,
@@ -20,6 +24,7 @@ import {
   demoSetFavorites,
   demoSetPayments,
   demoSetProperties,
+  demoSetUserRole,
   demoUpdateProfile,
 } from "./demoStore";
 
@@ -48,6 +53,7 @@ const mapProperty = (row: Record<string, unknown>): Property => {
     images: asArray(row.images, []).filter((image): image is string => typeof image === "string"),
     boundary: asArray(row.boundary, []) as Property["boundary"],
     nearby_landmarks: asArray(row.nearby_landmarks, []) as Property["nearby_landmarks"],
+    front_feet: row.front_feet == null ? null : String(row.front_feet),
     price: Number(row.price ?? 0),
     area_value: Number(row.area_value ?? 0),
     latitude: Number(row.latitude ?? 0),
@@ -112,6 +118,19 @@ async function uploadImages(
     urls.push(url);
   }
   return urls;
+}
+
+export async function fetchCities(): Promise<CityEntry[]> {
+  if (DEMO_MODE) return demoGetCities();
+  const data = await apiFetch<
+    { city: string; state: string; latitude: number; longitude: number }[]
+  >("/cities", { auth: false });
+  return data.map((row) => ({
+    city: row.city,
+    state: row.state,
+    latitude: Number(row.latitude),
+    longitude: Number(row.longitude),
+  }));
 }
 
 export async function fetchProperties(): Promise<Property[]> {
@@ -231,6 +250,28 @@ export async function updateProperty(
   return mapProperty(data);
 }
 
+/** Submit a draft for admin review. Listing fees are disabled for now. */
+export async function submitListingForReview(propertyId: string): Promise<void> {
+  if (DEMO_MODE) {
+    const userId = await currentUserId();
+    const properties = await demoGetProperties();
+    const index = properties.findIndex(
+      (property) => property.id === propertyId && property.owner_id === userId
+    );
+    if (index < 0) throw new Error("Property not found.");
+    if (properties[index].status !== "draft") return;
+    const updated = [...properties];
+    updated[index] = {
+      ...updated[index],
+      status: "pending",
+      updated_at: new Date().toISOString(),
+    };
+    await demoSetProperties(updated);
+    return;
+  }
+  await apiFetch(`/listings/${propertyId}/submit`, { method: "POST" });
+}
+
 export async function resubmitProperty(propertyId: string): Promise<void> {
   if (DEMO_MODE) {
     const userId = await currentUserId();
@@ -239,7 +280,7 @@ export async function resubmitProperty(propertyId: string): Promise<void> {
       (property) => property.id === propertyId && property.owner_id === userId
     );
     if (index < 0) throw new Error("Property not found.");
-    if (properties[index].status === "draft") {
+    if (PAYMENTS_ENABLED && properties[index].status === "draft") {
       throw new Error("Publish this property before editing it.");
     }
     const updated = [...properties];
@@ -279,6 +320,16 @@ export async function startListingCheckout(propertyId: string): Promise<Checkout
     );
     if (!property) throw new Error("Property not found.");
     if (property.status !== "draft") throw new Error("This property has already been submitted.");
+
+    if (!PAYMENTS_ENABLED) {
+      const updatedProperties = properties.map((entry) =>
+        entry.id === propertyId
+          ? { ...entry, status: "pending" as const, updated_at: new Date().toISOString() }
+          : entry
+      );
+      await demoSetProperties(updatedProperties);
+      return { mode: "no_payment", propertyId };
+    }
 
     if (!profile.free_listing_used) {
       await demoUpdateProfile({ ...profile, free_listing_used: true });
@@ -323,6 +374,9 @@ export async function startListingCheckout(propertyId: string): Promise<Checkout
   const data = await apiFetch<Record<string, unknown>>(`/listings/${propertyId}/submit`, {
     method: "POST",
   });
+  if (data.mode === "no_payment") {
+    return { mode: "no_payment", propertyId };
+  }
   if (data.mode === "already_paid" || data.already_paid === true) {
     return { mode: "already_paid", propertyId };
   }
@@ -465,6 +519,7 @@ export async function adminSetPropertyStatus(
 ): Promise<void> {
   if (DEMO_MODE) {
     const properties = await demoGetProperties();
+    const target = properties.find((property) => property.id === propertyId);
     await demoSetProperties(
       properties.map((property) =>
         property.id === propertyId
@@ -477,6 +532,15 @@ export async function adminSetPropertyStatus(
           : property
       )
     );
+    // Only approval introduces a new city in demo mode too.
+    if (status === "approved" && target) {
+      await demoAddCity({
+        city: target.city,
+        state: target.state,
+        latitude: target.latitude,
+        longitude: target.longitude,
+      });
+    }
     return;
   }
   await apiFetch(`/admin/properties/${propertyId}/status`, {
@@ -504,6 +568,14 @@ export async function adminToggleFeatured(
     method: "POST",
     body: { featured },
   });
+}
+
+export async function adminUpdateUserRole(userId: string, role: UserRole): Promise<void> {
+  if (DEMO_MODE) {
+    await demoSetUserRole(userId, role);
+    return;
+  }
+  await apiFetch(`/admin/users/${userId}/role`, { method: "PUT", body: { role } });
 }
 
 export async function adminDeleteProperty(propertyId: string): Promise<void> {

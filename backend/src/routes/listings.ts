@@ -1,5 +1,6 @@
 import { Router } from 'express';
 
+import config from '../config';
 import { validateListingBody, isValidUuid } from '../config/constants';
 import { query } from '../db/pool';
 import type { AuthedRequest } from '../middleware/auth';
@@ -84,9 +85,9 @@ router.post(
       `INSERT INTO properties (
          title, description, listing_type, property_type, price, area_value, area_unit,
          address, locality, city, state, pincode, latitude, longitude,
-         boundary, nearby_landmarks, youtube_url, images, owner_id, status
+         boundary, nearby_landmarks, front_feet, youtube_url, images, owner_id, status
        ) VALUES (
-         $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,'draft'
+         $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,'draft'
        )
        RETURNING id`,
       [
@@ -106,6 +107,7 @@ router.post(
         value!.longitude,
         JSON.stringify(value!.boundary),
         JSON.stringify(value!.nearby_landmarks),
+        value!.front_feet,
         value!.youtube_url,
         value!.images,
         req.user!.id,
@@ -139,7 +141,7 @@ router.put(
     const allowed = [
       'title','description','listing_type','property_type','price','area_value','area_unit',
       'address','locality','city','state','pincode','latitude','longitude',
-      'boundary','nearby_landmarks','youtube_url','images',
+      'boundary','nearby_landmarks','front_feet','youtube_url','images',
     ] as const;
     const updates = (req.body ?? {}) as Record<string, unknown>;
     const fields = Object.keys(updates).filter((key) =>
@@ -217,17 +219,21 @@ router.post(
         .status(403)
         .json({ error: 'You cannot resubmit this listing.' });
     }
-    const { rows: payments } = await query<{ count: string }>(
-      `SELECT 1 AS count FROM payments
-       WHERE property_id = $1 AND user_id = $2 AND status = 'paid'
-         AND kind IN ('free_listing', 'listing_fee')
-       LIMIT 1`,
-      [req.params.id, req.user!.id]
-    );
-    if (payments.length === 0) {
-      return res.status(400).json({
-        error: 'A completed listing fee is required before resubmitting.',
-      });
+    // Listing fees are temporarily disabled; resubmission needs no payment.
+    // Restored automatically when PAYMENTS_ENABLED=true on the server.
+    if (config.paymentsEnabled) {
+      const { rows: payments } = await query<{ count: string }>(
+        `SELECT 1 AS count FROM payments
+         WHERE property_id = $1 AND user_id = $2 AND status = 'paid'
+           AND kind IN ('free_listing', 'listing_fee')
+         LIMIT 1`,
+        [req.params.id, req.user!.id]
+      );
+      if (payments.length === 0) {
+        return res.status(400).json({
+          error: 'A completed listing fee is required before resubmitting.',
+        });
+      }
     }
     await query(
       `UPDATE properties

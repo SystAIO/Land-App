@@ -26,7 +26,6 @@ import {
   ChevronRight,
   House,
   ImagePlus,
-  IndianRupee,
   Info,
   LandPlot,
   MapPin,
@@ -45,12 +44,10 @@ import { BackButton, PrimaryButton } from "../components/Buttons";
 import { EmptyState } from "../components/EmptyState";
 import { FieldLabel, TextField } from "../components/Form";
 import { LocationPicker, type PickedPlace } from "../components/LocationPicker";
-import { PaymentModal } from "../components/PaymentModal";
 import { Chip, StatusPill } from "../components/Pills";
 import { ProgressSteps } from "../components/ProgressSteps";
 import {
   AREA_UNITS,
-  CITIES,
   LISTING_TYPES,
   PROPERTY_TYPES,
   areaUnitLabel,
@@ -73,6 +70,7 @@ import type {
 import {
   createProperty,
   resubmitProperty,
+  submitListingForReview,
   updateProperty,
   type PropertyDraftInput,
 } from "../services/api";
@@ -96,6 +94,7 @@ type PropertyForm = {
   latitude: number | null;
   longitude: number | null;
   boundary: LatLng[];
+  frontFeet: string;
   images: PropertyImage[];
   youtubeUrl: string;
   nearby: NearbyLandmark[];
@@ -152,6 +151,7 @@ function defaultForm(): PropertyForm {
     latitude: null,
     longitude: null,
     boundary: [],
+    frontFeet: "",
     images: [],
     youtubeUrl: "",
     nearby: [],
@@ -175,6 +175,7 @@ function propertyToForm(property: Property): PropertyForm {
     latitude: property.latitude,
     longitude: property.longitude,
     boundary: property.boundary,
+    frontFeet: property.front_feet ?? "",
     images: property.images.map((uri) => ({ id: uri, uri })),
     youtubeUrl: property.youtube_url ?? "",
     nearby: property.nearby_landmarks.map((landmark) => ({ ...landmark })),
@@ -195,7 +196,7 @@ export function ListPropertyScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { profile, refreshProfile } = useAuth();
-  const { myProperties, loading, refresh } = useListings();
+  const { myProperties, loading, refresh, cities } = useListings();
   const { showToast } = useToast();
 
   const editId = route.params?.editId;
@@ -211,8 +212,6 @@ export function ListPropertyScreen({ navigation, route }: Props) {
   const [hydrated, setHydrated] = useState(!editId);
   const [submitting, setSubmitting] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
-  const [createdProperty, setCreatedProperty] = useState<Property | null>(null);
-  const [paymentVisible, setPaymentVisible] = useState(false);
   const hydratedRef = useRef(false);
   const scrollRef = useRef<ScrollView | null>(null);
 
@@ -231,13 +230,12 @@ export function ListPropertyScreen({ navigation, route }: Props) {
     if (form.latitude !== null && form.longitude !== null) {
       return { latitude: form.latitude, longitude: form.longitude };
     }
-    const city = CITIES.find((entry) => entry.city.toLowerCase() === form.city.toLowerCase());
-    const fallback = city ?? CITIES[0];
+    const city = cities.find((entry) => entry.city.toLowerCase() === form.city.toLowerCase());
+    const fallback = city ?? cities[0];
     return { latitude: fallback.latitude, longitude: fallback.longitude };
-  }, [form.city, form.latitude, form.longitude]);
+  }, [cities, form.city, form.latitude, form.longitude]);
 
   const tileSize = Math.floor((width - spacing.lg * 2 - 16) / 3);
-  const canUseFreeListing = !profile?.free_listing_used;
   const isRent = form.listingType === "rent";
   const priceNumber = Number(form.price);
   const areaNumber = Number(form.areaValue);
@@ -287,11 +285,11 @@ export function ListPropertyScreen({ navigation, route }: Props) {
 
   function validateDetails() {
     const next: FormErrors = {};
-    if (form.title.trim().length < 10) {
-      next.title = "Give your listing a clear heading (at least 10 characters).";
+    if (!form.title.trim()) {
+      next.title = "Enter a listing heading.";
     }
-    if (form.description.trim().length < 40) {
-      next.description = "Add at least 40 characters so buyers understand the property.";
+    if (!form.description.trim()) {
+      next.description = "Describe the property.";
     }
     if (!Number.isFinite(priceNumber) || priceNumber <= 0) {
       next.price = "Enter a valid price in rupees.";
@@ -352,20 +350,6 @@ export function ListPropertyScreen({ navigation, route }: Props) {
   const goBack = () => {
     if (step > 0) {
       setStep((current) => Math.max(current - 1, 0));
-      return;
-    }
-    if (createdProperty) {
-      Alert.alert(
-        "Leave listing?",
-        "Your draft is already saved in My Listings. You can complete the payment there any time.",
-        [
-          { text: "Keep editing", style: "cancel" },
-          {
-            text: "Go to My Listings",
-            onPress: () => navigation.navigate("Tabs", { screen: "Listings" }),
-          },
-        ]
-      );
       return;
     }
     const hasData =
@@ -537,6 +521,7 @@ export function ListPropertyScreen({ navigation, route }: Props) {
       latitude: form.latitude ?? defaultCenter.latitude,
       longitude: form.longitude ?? defaultCenter.longitude,
       boundary: form.boundary.length >= 3 ? form.boundary : [],
+      front_feet: form.frontFeet.trim() || null,
       images: form.images,
       youtube_url: rawYoutube
         ? /^https?:\/\//i.test(rawYoutube)
@@ -568,15 +553,12 @@ export function ListPropertyScreen({ navigation, route }: Props) {
         return;
       }
 
-      if (createdProperty) {
-        setPaymentVisible(true);
-        return;
-      }
-
       const created = await createProperty(buildInput());
-      setCreatedProperty(created);
+      await submitListingForReview(created.id);
       await refresh(true);
-      setPaymentVisible(true);
+      await refreshProfile();
+      showToast("Listing submitted for admin review.", "success");
+      navigation.navigate("Tabs", { screen: "Listings" });
     } catch (submitError) {
       showToast(
         submitError instanceof Error ? submitError.message : "Could not save your listing.",
@@ -587,36 +569,8 @@ export function ListPropertyScreen({ navigation, route }: Props) {
     }
   };
 
-  const handlePaymentClose = async () => {
-    setPaymentVisible(false);
-    await refresh(true);
-    await refreshProfile();
-    if (createdProperty) {
-      showToast("Listing saved to My Listings.", "info");
-      setCreatedProperty(null);
-      navigation.navigate("Tabs", { screen: "Listings" });
-    }
-  };
-
-  const handlePaymentSuccess = async () => {
-    setPaymentVisible(false);
-    setCreatedProperty(null);
-    await refresh(true);
-    await refreshProfile();
-    showToast("Listing submitted for admin review.", "success");
-    navigation.navigate("Tabs", { screen: "Listings" });
-  };
-
   const primaryLabel =
-    step < 3
-      ? "Continue"
-      : isEditing
-        ? "Save & resubmit"
-        : createdProperty
-          ? "Complete listing payment"
-          : canUseFreeListing
-            ? "Publish my free listing"
-            : `Continue to pay ₹${100}`;
+    step < 3 ? "Continue" : isEditing ? "Save & resubmit" : "Submit for review";
 
   return (
     <SafeAreaView style={styles.root} edges={["top"]}>
@@ -628,32 +582,14 @@ export function ListPropertyScreen({ navigation, route }: Props) {
             Step {step + 1} of 4 · {isEditing ? "Changes need admin review" : "Takes about 3 minutes"}
           </Text>
         </View>
-        {isEditing && existing ? (
-          <StatusPill status={existing.status} size="sm" />
-        ) : (
-          <View
-            style={[
-              styles.priceBadge,
-              { backgroundColor: canUseFreeListing ? colors.goldSoft : colors.primarySoft },
-            ]}
-          >
-            <Text
-              style={[
-                styles.priceBadgeText,
-                { color: canUseFreeListing ? colors.goldDeep : colors.primary },
-              ]}
-            >
-              {canUseFreeListing ? "FIRST FREE" : "₹100"}
-            </Text>
-          </View>
-        )}
+        {isEditing && existing ? <StatusPill status={existing.status} size="sm" /> : null}
       </View>
 
       <ProgressSteps current={step} />
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
         keyboardVerticalOffset={Platform.OS === "ios" ? 8 : 0}
       >
         <ScrollView
@@ -661,6 +597,7 @@ export function ListPropertyScreen({ navigation, route }: Props) {
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="none"
         >
           {isEditing && existing?.status === "declined" && existing.admin_note ? (
             <View style={styles.adminBanner}>
@@ -715,9 +652,7 @@ export function ListPropertyScreen({ navigation, route }: Props) {
                   clearError("title");
                 }}
                 placeholder="e.g. 2,400 sq ft corner plot near Ring Road"
-                maxLength={90}
                 error={errors.title}
-                hint={`${form.title.length}/90`}
               />
 
               <View style={styles.fieldGroup}>
@@ -761,9 +696,7 @@ export function ListPropertyScreen({ navigation, route }: Props) {
                 }}
                 placeholder="Describe the property, access road, facing direction, water/electricity and why it’s a good buy."
                 multiline
-                maxLength={1200}
                 error={errors.description}
-                hint={`${form.description.length}/1200`}
               />
 
               <TextField
@@ -978,6 +911,15 @@ export function ListPropertyScreen({ navigation, route }: Props) {
                 defaultCenter={defaultCenter}
                 onPinChange={handlePinChange}
                 onBoundaryChange={(points) => setField("boundary", points)}
+              />
+              <TextField
+                label="फ्रंट कितना है? (Front, in feet)"
+                value={form.frontFeet}
+                onChangeText={(value) =>
+                  setField("frontFeet", value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1"))
+                }
+                placeholder="e.g. 40"
+                keyboardType="decimal-pad"
               />
               {errors.location ? <Text style={styles.errorText}>{errors.location}</Text> : null}
 
@@ -1207,6 +1149,9 @@ export function ListPropertyScreen({ navigation, route }: Props) {
                       .join(", ")}
                   </Text>
                 </View>
+                {form.frontFeet.trim() ? (
+                  <Text style={styles.reviewFront}>Front: {form.frontFeet.trim()} ft</Text>
+                ) : null}
                 {form.nearby.filter((landmark) => landmark.name.trim()).length ? (
                   <View style={styles.reviewLandmarks}>
                     {form.nearby
@@ -1227,71 +1172,6 @@ export function ListPropertyScreen({ navigation, route }: Props) {
                   <Text style={styles.noLandmarks}>No nearby landmarks added.</Text>
                 )}
               </ReviewCard>
-
-              <View style={styles.paymentCard}>
-                {isEditing ? (
-                  <>
-                    <View style={[styles.paymentIcon, { backgroundColor: colors.successSoft }]}>
-                      <ShieldCheck size={20} color={colors.success} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.paymentTitle}>No extra listing fee</Text>
-                      <Text style={styles.paymentBody}>
-                        This property has already been paid for. Saving changes sends it back
-                        for a quick review.
-                      </Text>
-                    </View>
-                  </>
-                ) : canUseFreeListing ? (
-                  <>
-                    <View style={[styles.paymentIcon, { backgroundColor: colors.goldSoft }]}>
-                      <Sparkles size={20} color={colors.goldDeep} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <View style={styles.freeTitleRow}>
-                        <Text style={[styles.paymentTitle, { color: colors.goldDeep }]}>
-                          First listing is free
-                        </Text>
-                        <View style={styles.freeBadge}>
-                          <Text style={styles.freeBadgeText}>₹0</Text>
-                        </View>
-                      </View>
-                      <Text style={[styles.paymentBody, { color: "#7A5A12" }]}>
-                        No payment needed. This one-time benefit stays used even if you delete
-                        the listing later.
-                      </Text>
-                    </View>
-                  </>
-                ) : (
-                  <>
-                    <View style={[styles.paymentIcon, { backgroundColor: colors.violetSoft }]}>
-                      <IndianRupee size={20} color={colors.violet} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <View style={styles.freeTitleRow}>
-                        <Text style={[styles.paymentTitle, { color: colors.violetDark }]}>
-                          Listing fee
-                        </Text>
-                        <Text style={styles.paymentAmount}>₹100</Text>
-                      </View>
-                      <Text style={[styles.paymentBody, { color: "#6F63A8" }]}>
-                        Your free listing is already used. Pay securely via Razorpay after
-                        confirming this step.
-                      </Text>
-                    </View>
-                  </>
-                )}
-              </View>
-
-              {createdProperty ? (
-                <View style={styles.draftBanner}>
-                  <Info size={15} color={colors.warning} />
-                  <Text style={styles.draftBannerText}>
-                    Draft saved. Complete the payment to submit “{createdProperty.title}” for
-                    review.
-                  </Text>
-                </View>
-              ) : null}
 
               <Pressable
                 onPress={() => setConfirmed((current) => !current)}
@@ -1348,9 +1228,7 @@ export function ListPropertyScreen({ navigation, route }: Props) {
               {step === 3
                 ? isEditing
                   ? "Changes require admin approval"
-                  : canUseFreeListing
-                    ? "No payment for your first listing"
-                    : "Secure Razorpay checkout"
+                  : "Your listing goes to admin review"
                 : "You can review everything before submitting"}
             </Text>
           </View>
@@ -1386,12 +1264,6 @@ export function ListPropertyScreen({ navigation, route }: Props) {
         </View>
       </KeyboardAvoidingView>
 
-      <PaymentModal
-        visible={paymentVisible}
-        property={createdProperty}
-        onClose={handlePaymentClose}
-        onSuccess={handlePaymentSuccess}
-      />
     </SafeAreaView>
   );
 }
@@ -1408,6 +1280,8 @@ function typeIcon(type: PropertyType, active: boolean) {
       return <Store size={size} color={color} strokeWidth={2} />;
     case "agricultural":
       return <Sprout size={size} color={color} strokeWidth={2} />;
+    case "on_road":
+      return <MapPin size={size} color={color} strokeWidth={2} />;
     default:
       return <LandPlot size={size} color={color} strokeWidth={2} />;
   }
@@ -2160,6 +2034,11 @@ const styles = StyleSheet.create({
   noLandmarks: {
     fontSize: 9.5,
     color: colors.faint,
+  },
+  reviewFront: {
+    fontSize: 10,
+    fontWeight: "800",
+    color: colors.ink,
   },
   paymentCard: {
     flexDirection: "row",

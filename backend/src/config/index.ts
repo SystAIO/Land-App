@@ -27,6 +27,8 @@ export interface AppConfig {
   msg91TemplateId: string | null;
   testOtpEnabled: boolean;
   testOtp: string;
+  /** Listing fee flow. Off by default; set PAYMENTS_ENABLED=true to restore it. */
+  paymentsEnabled: boolean;
   razorpayKeyId: string;
   razorpayKeySecret: string;
   razorpayWebhookSecret: string | null;
@@ -49,6 +51,7 @@ const config: AppConfig = {
   // Temporary test OTP bypass. Off by default; enable only for staging/testing.
   testOtpEnabled: process.env.TEST_OTP_ENABLED === 'true',
   testOtp: process.env.TEST_OTP || '123456',
+  paymentsEnabled: process.env.PAYMENTS_ENABLED === 'true',
   razorpayKeyId: process.env.RAZORPAY_KEY_ID as string,
   razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET as string,
   razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || null,

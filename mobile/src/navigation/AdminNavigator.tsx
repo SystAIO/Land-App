@@ -5,6 +5,7 @@ import { colors } from "../constants/theme";
 import type { AdminStackParamList } from "./types";
 import { AdminTabs } from "./AdminTabs";
 import { AdminPropertyDetailScreen } from "../screens/admin/AdminPropertyDetailScreen";
+import { AdminNotificationsScreen } from "../screens/admin/AdminNotificationsScreen";
 
 const Stack = createNativeStackNavigator<AdminStackParamList>();
 
@@ -23,6 +24,7 @@ export function AdminNavigator() {
         component={AdminPropertyDetailScreen}
         options={{ animation: "slide_from_right" }}
       />
+      <Stack.Screen name="AdminNotifications" component={AdminNotificationsScreen} />
     </Stack.Navigator>
   );
 }

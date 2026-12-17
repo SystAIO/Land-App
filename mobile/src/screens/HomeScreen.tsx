@@ -36,7 +36,6 @@ import { FilterSheet } from "../components/FilterSheet";
 import { LocationSheet } from "../components/LocationSheet";
 import { Chip, SectionHeader } from "../components/Pills";
 import { PropertyCard } from "../components/PropertyCard";
-import { CITIES } from "../constants/catalog";
 import { DEFAULT_FILTERS, type BrowseFilters } from "../constants/filters";
 import { colors, radii, shadow, spacing } from "../constants/theme";
 import { useAuth } from "../context/AuthContext";
@@ -52,18 +51,18 @@ type Props = CompositeScreenProps<
 export function HomeScreen({ navigation }: Props) {
   const { width } = useWindowDimensions();
   const { profile } = useAuth();
-  const { properties, favoriteIds, toggleFavorite, loading, refreshing, refresh } =
+  const { properties, favoriteIds, toggleFavorite, loading, refreshing, refresh, cities } =
     useListings();
   const { showToast } = useToast();
 
-  const [city, setCity] = useState("Pune");
+  const [city, setCity] = useState("Dhanbad");
   const [citySheet, setCitySheet] = useState(false);
   const [filterSheet, setFilterSheet] = useState(false);
   const [filters, setFilters] = useState<BrowseFilters>(DEFAULT_FILTERS);
   const [query, setQuery] = useState("");
 
   const cardWidth = width - spacing.lg * 2;
-  const cityEntry = CITIES.find((entry) => entry.city === city);
+  const cityEntry = cities.find((entry) => entry.city === city);
 
   const mapProperties = useMemo(
     () => (city === "All cities" ? properties : properties.filter((p) => p.city === city)),
@@ -72,7 +71,7 @@ export function HomeScreen({ navigation }: Props) {
 
   const mapRegion = useMemo(() => {
     const first = mapProperties[0];
-    const fallback = cityEntry ?? CITIES[0];
+    const fallback = cityEntry ?? cities[0];
     return {
       latitude: first?.latitude ?? fallback.latitude,
       longitude: first?.longitude ?? fallback.longitude,

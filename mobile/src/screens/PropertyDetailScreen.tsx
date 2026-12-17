@@ -38,7 +38,6 @@ import { PrimaryButton, RoundIconButton } from "../components/Buttons";
 import { EmptyState } from "../components/EmptyState";
 import { ImageCarousel } from "../components/ImageCarousel";
 import { ImageViewer } from "../components/ImageViewer";
-import { PaymentModal } from "../components/PaymentModal";
 import { StatusPill, VerifiedPill } from "../components/Pills";
 import { PropertyMap } from "../components/PropertyMap";
 import { propertyTypeLabel } from "../constants/catalog";
@@ -63,7 +62,7 @@ type Props = NativeStackScreenProps<RootStackParamList, "PropertyDetail">;
 export function PropertyDetailScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { profile, refreshProfile } = useAuth();
+  const { profile } = useAuth();
   const {
     properties,
     myProperties,
@@ -75,7 +74,6 @@ export function PropertyDetailScreen({ navigation, route }: Props) {
   const { showToast } = useToast();
   const [viewerVisible, setViewerVisible] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const [paymentVisible, setPaymentVisible] = useState(false);
 
   const property: Property | undefined = useMemo(() => {
     const own = myProperties.find((entry) => entry.id === route.params.id);
@@ -159,11 +157,9 @@ export function PropertyDetailScreen({ navigation, route }: Props) {
     );
   };
 
-  const openPayment = () => setPaymentVisible(true);
-
   const ownerAction = () => {
     if (property.status === "draft") {
-      openPayment();
+      navigation.navigate("ListProperty", { editId: property.id });
       return;
     }
     navigation.navigate("ListProperty", { editId: property.id });
@@ -336,7 +332,7 @@ export function PropertyDetailScreen({ navigation, route }: Props) {
                       ? "Your listing is being reviewed by the admin team."
                       : property.status === "declined"
                         ? "Changes are needed before this can go live."
-                        : "Complete the listing payment to submit for review."}
+                        : "Finish the details to submit for review."}
                 </Text>
               </View>
               {property.status === "declined" && property.admin_note ? (
@@ -367,6 +363,12 @@ export function PropertyDetailScreen({ navigation, route }: Props) {
               value={formatDate(property.created_at)}
             />
           </View>
+
+          {property.front_feet ? (
+            <View style={styles.frontRow}>
+              <Text style={styles.frontText}>Front: {property.front_feet} ft</Text>
+            </View>
+          ) : null}
 
           <Section title="About this property">
             <Text style={styles.description}>{property.description}</Text>
@@ -537,20 +539,6 @@ export function PropertyDetailScreen({ navigation, route }: Props) {
         images={property.images}
         title={property.title}
         onClose={() => setViewerVisible(false)}
-      />
-      <PaymentModal
-        visible={paymentVisible}
-        property={property}
-        onClose={() => {
-          setPaymentVisible(false);
-          refresh(true);
-        }}
-        onSuccess={async () => {
-          setPaymentVisible(false);
-          await refresh(true);
-          await refreshProfile();
-          showToast("Listing submitted for review.", "success");
-        }}
       />
     </View>
   );
@@ -806,6 +794,19 @@ const styles = StyleSheet.create({
     color: colors.ink,
     fontWeight: "800",
     marginTop: 1,
+  },
+  frontRow: {
+    marginTop: 10,
+    alignSelf: "flex-start",
+    backgroundColor: colors.primaryTint,
+    borderRadius: radii.pill,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+  },
+  frontText: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: colors.primary,
   },
   section: {
     marginTop: spacing.xxl,

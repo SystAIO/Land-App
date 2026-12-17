@@ -10,8 +10,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Check, MapPin, X } from "lucide-react-native";
 
-import { CITIES } from "../constants/catalog";
 import { colors, radii, spacing } from "../constants/theme";
+import { useListings } from "../context/ListingsContext";
 
 export function LocationSheet({
   visible,
@@ -25,6 +25,7 @@ export function LocationSheet({
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const { cities } = useListings();
   return (
     <Modal
       visible={visible}
@@ -72,7 +73,7 @@ export function LocationSheet({
                 </View>
               ) : null}
             </Pressable>
-            {CITIES.map((entry) => {
+            {cities.map((entry) => {
               const active = selectedCity === entry.city;
               return (
                 <Pressable

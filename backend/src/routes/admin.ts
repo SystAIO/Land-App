@@ -1,6 +1,11 @@
 import { Router } from 'express';
 
-import { isValidUuid, ALL_ROLES } from '../config/constants';
+import {
+  isValidUuid,
+  ALL_ROLES,
+  cityDisplayName,
+  cityNameKey,
+} from '../config/constants';
 import { query } from '../db/pool';
 import type { AuthedRequest } from '../middleware/auth';
 import { authMiddleware, adminMiddleware } from '../middleware/auth';
@@ -54,6 +59,21 @@ router.post(
         .status(400)
         .json({ error: 'A short reason is required when declining.' });
     }
+    const { rows: current } = await query<{ status: string }>(
+      'SELECT status FROM properties WHERE id = $1',
+      [req.params.id]
+    );
+    if (current.length === 0) return res.status(404).json({ error: 'Property not found.' });
+    // Double-click safe: applying the same status twice is a no-op.
+    if (current[0].status === status) {
+      return res.json({ message: `Listing is already ${status}.` });
+    }
+    // Admins must not publish an unfinished seller draft.
+    if (current[0].status === 'draft') {
+      return res
+        .status(409)
+        .json({ error: 'The seller has not submitted this draft for review yet.' });
+    }
     const { rowCount } = await query(
       `UPDATE properties
          SET status = $1,
@@ -63,6 +83,38 @@ router.post(
       [status, status === 'declined' ? String(note).trim() : null, req.params.id]
     );
     if (rowCount === 0) return res.status(404).json({ error: 'Property not found.' });
+
+    // Only an approved listing introduces a city to the shared selector.
+    // Casing, extra spaces and common aliases collapse to the same name_key.
+    if (status === 'approved') {
+      const { rows: places } = await query<{
+        city: string;
+        state: string;
+        latitude: string | number;
+        longitude: string | number;
+      }>(
+        'SELECT city, state, latitude, longitude FROM properties WHERE id = $1',
+        [req.params.id]
+      );
+      const place = places[0];
+      if (place) {
+        const nameKey = cityNameKey(place.city);
+        if (nameKey) {
+          await query(
+            `INSERT INTO cities (name, name_key, state, latitude, longitude, source)
+             VALUES ($1, $2, $3, $4, $5, 'listing')
+             ON CONFLICT (name_key) DO NOTHING`,
+            [
+              cityDisplayName(place.city),
+              nameKey,
+              place.state ?? '',
+              Number(place.latitude),
+              Number(place.longitude),
+            ]
+          );
+        }
+      }
+    }
     return res.json({ message: `Listing marked ${status}.` });
   })
 );
@@ -111,9 +163,25 @@ router.put(
     if (!isValidUuid(req.params.id)) {
       return res.status(400).json({ error: 'Invalid user id' });
     }
+    if (req.params.id === req.user!.id) {
+      return res.status(400).json({ error: 'You cannot change your own role.' });
+    }
     const { role } = (req.body ?? {}) as { role?: string };
     if (!(ALL_ROLES as readonly string[]).includes(role ?? '')) {
       return res.status(400).json({ error: 'Invalid role.' });
+    }
+    const { rows: targetRows } = await query<{ role: string }>(
+      'SELECT role FROM profiles WHERE id = $1',
+      [req.params.id]
+    );
+    if (targetRows.length === 0) return res.status(404).json({ error: 'User not found.' });
+    if (targetRows[0].role === 'admin' && role !== 'admin') {
+      const { rows: admins } = await query<{ count: string }>(
+        "SELECT count(*)::text AS count FROM profiles WHERE role = 'admin'"
+      );
+      if (Number(admins[0]?.count ?? 0) <= 1) {
+        return res.status(400).json({ error: 'The last admin cannot be demoted.' });
+      }
     }
     const { rowCount } = await query(
       'UPDATE profiles SET role = $1, updated_at = NOW() WHERE id = $2',

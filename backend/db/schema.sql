@@ -71,7 +71,7 @@ create table public.properties (
   description text not null default '',
   listing_type text not null check (listing_type in ('sale', 'rent')),
   property_type text not null
-    check (property_type in ('plot', 'flat', 'house', 'commercial', 'agricultural')),
+    check (property_type in ('plot', 'flat', 'house', 'commercial', 'agricultural', 'on_road')),
   price numeric(14, 2) not null check (price > 0),
   area_value numeric(14, 2) not null check (area_value > 0),
   area_unit text not null
@@ -89,6 +89,7 @@ create table public.properties (
   youtube_url text,
   nearby_landmarks jsonb not null default '[]'::jsonb
     check (jsonb_typeof(nearby_landmarks) = 'array'),
+  front_feet text,
   status text not null default 'draft'
     check (status in ('draft', 'pending', 'approved', 'declined')),
   admin_note text,
@@ -98,10 +99,6 @@ create table public.properties (
   updated_at timestamptz not null default now(),
   constraint properties_owner_id_fkey
     foreign key (owner_id) references public.profiles (id) on delete cascade,
-  constraint properties_title_length_check
-    check (char_length(title) between 6 and 140),
-  constraint properties_description_length_check
-    check (char_length(description) <= 5000),
   constraint properties_min_images_check
     check (status = 'draft' or coalesce(array_length(images, 1), 0) >= 1)
 );
@@ -167,6 +164,26 @@ create index if not exists payments_created_idx on public.payments (created_at d
 create unique index if not exists payments_one_open_order_idx
   on public.payments (property_id)
   where status = 'created' and kind = 'listing_fee' and property_id is not null;
+
+-- ---------------------------------------------------------------------------
+-- Cities (shared registry; approved listings add new ones)
+-- ---------------------------------------------------------------------------
+create table if not exists public.cities (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  name_key text not null,
+  state text not null default '',
+  latitude double precision not null,
+  longitude double precision not null,
+  source text not null default 'listing',
+  created_at timestamptz not null default now()
+);
+
+create unique index if not exists cities_name_key_unique on public.cities (name_key);
+
+insert into public.cities (name, name_key, state, latitude, longitude, source)
+values ('Dhanbad', 'dhanbad', 'Jharkhand', 23.8103, 86.4312, 'seed')
+on conflict (name_key) do nothing;
 
 -- ---------------------------------------------------------------------------
 -- Full-text search helper (trigram)

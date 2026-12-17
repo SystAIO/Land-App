@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -14,7 +14,6 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { StatusBar } from "expo-status-bar";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import {
-  BadgeCheck,
   CalendarDays,
   CheckCircle2,
   ChevronRight,
@@ -54,7 +53,6 @@ import {
   formatDate,
   formatPhone,
   formatPrice,
-  formatPriceFull,
 } from "../../utils/format";
 
 type Props = NativeStackScreenProps<AdminStackParamList, "AdminPropertyDetail">;
@@ -76,15 +74,13 @@ export function AdminPropertyDetailScreen({ navigation, route }: Props) {
   const [busy, setBusy] = useState(false);
   const [featureBusy, setFeatureBusy] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const busyRef = useRef(false);
 
   const property = useMemo(
     () => data.properties.find((entry) => entry.id === route.params.id),
     [data.properties, route.params.id]
   );
   const owner = property ? profileById(property.owner_id) : undefined;
-  const payment = property
-    ? data.payments.find((entry) => entry.property_id === property.id)
-    : undefined;
 
   if (!property) {
     return (
@@ -122,6 +118,8 @@ export function AdminPropertyDetailScreen({ navigation, route }: Props) {
         {
           text: "Approve",
           onPress: async () => {
+            if (busyRef.current) return;
+            busyRef.current = true;
             setBusy(true);
             try {
               await setStatus(property.id, "approved");
@@ -132,6 +130,7 @@ export function AdminPropertyDetailScreen({ navigation, route }: Props) {
                 "error"
               );
             } finally {
+              busyRef.current = false;
               setBusy(false);
             }
           },
@@ -140,7 +139,27 @@ export function AdminPropertyDetailScreen({ navigation, route }: Props) {
     );
   };
 
+  const unpublish = async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      await setStatus(property.id, "pending");
+      showToast("Listing unpublished and returned to the review queue.", "info");
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : "Could not unpublish the listing.",
+        "error"
+      );
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  };
+
   const decline = async (note: string) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     try {
       await setStatus(property.id, "declined", note);
@@ -152,6 +171,7 @@ export function AdminPropertyDetailScreen({ navigation, route }: Props) {
         "error"
       );
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -286,16 +306,6 @@ export function AdminPropertyDetailScreen({ navigation, route }: Props) {
       detail: property.youtube_url ? "Video link attached" : "Not added",
       pass: Boolean(property.youtube_url),
       optional: true,
-    },
-    {
-      label: "Listing fee record",
-      detail: payment
-        ? payment.kind === "free_listing"
-          ? "Free listing benefit"
-          : `${formatPriceFull(payment.amount / 100)} · ${payment.status}`
-        : "No payment record found",
-      pass: Boolean(payment),
-      optional: false,
     },
   ];
   const requiredChecks = checks.filter((check) => !check.optional);
@@ -437,6 +447,9 @@ export function AdminPropertyDetailScreen({ navigation, route }: Props) {
               label="Area"
               value={formatArea(property.area_value, property.area_unit)}
             />
+            {property.front_feet ? (
+              <DetailTile label="Front" value={`${property.front_feet} ft`} />
+            ) : null}
             <DetailTile label="Price" value={formatPrice(property.price, property.listing_type)} />
             <DetailTile label="Views" value={String(property.views_count)} />
             <DetailTile
@@ -590,54 +603,6 @@ export function AdminPropertyDetailScreen({ navigation, route }: Props) {
             ) : null}
           </View>
 
-          <SectionHeader title="Listing fee" />
-          {payment ? (
-            <View style={styles.paymentCard}>
-              <View
-                style={[
-                  styles.paymentIcon,
-                  {
-                    backgroundColor:
-                      payment.kind === "free_listing" ? colors.goldSoft : colors.successSoft,
-                  },
-                ]}
-              >
-                {payment.kind === "free_listing" ? (
-                  <Sparkles size={16} color={colors.goldDeep} />
-                ) : (
-                  <BadgeCheck size={16} color={colors.success} />
-                )}
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.paymentTitle}>
-                  {payment.kind === "free_listing"
-                    ? "Free listing benefit"
-                    : `${formatPriceFull(payment.amount / 100)} listing fee`}
-                </Text>
-                <Text style={styles.paymentMeta}>
-                  {payment.status.toUpperCase()} · {formatDate(payment.paid_at ?? payment.created_at)}
-                </Text>
-                {payment.razorpay_payment_id ? (
-                  <Text style={styles.paymentId} numberOfLines={1}>
-                    {payment.razorpay_payment_id}
-                  </Text>
-                ) : null}
-              </View>
-              <AdminPill
-                label={payment.status.toUpperCase()}
-                tone={payment.status === "paid" ? "success" : payment.status === "failed" ? "danger" : "gold"}
-              />
-            </View>
-          ) : (
-            <View style={styles.noPaymentCard}>
-              <TriangleAlert size={15} color={colors.goldDeep} />
-              <Text style={styles.noPaymentText}>
-                No payment record is linked to this property. Confirm the fee before approving a
-                paid listing.
-              </Text>
-            </View>
-          )}
-
           <View style={styles.metaRow}>
             <Text style={styles.metaText}>Ref {property.id}</Text>
             <Text style={styles.metaText}>
@@ -653,7 +618,7 @@ export function AdminPropertyDetailScreen({ navigation, route }: Props) {
             <View style={styles.draftNote}>
               <Info size={14} color={colors.muted} />
               <Text style={styles.draftNoteText}>
-                This is an unfinished draft. The seller has not submitted or paid for it yet.
+                This is an unfinished draft. The seller has not submitted it for review yet.
               </Text>
             </View>
             <Pressable
@@ -734,9 +699,9 @@ export function AdminPropertyDetailScreen({ navigation, route }: Props) {
               <PrimaryButton
                 label={property.status === "approved" ? "Unpublish" : "Decline"}
                 variant="danger"
-                loading={busy && declining}
+                loading={busy && !declining}
                 disabled={deleting}
-                onPress={() => setDeclining(true)}
+                onPress={property.status === "approved" ? unpublish : () => setDeclining(true)}
                 style={{ flex: canApprove ? 0.8 : 1 }}
               />
             </View>

@@ -8,11 +8,8 @@ import { AppTabs } from "./AppTabs";
 import { PropertyDetailScreen } from "../screens/PropertyDetailScreen";
 import { ListPropertyScreen } from "../screens/ListPropertyScreen";
 import { BrowseOnlyScreen } from "../screens/BrowseOnlyScreen";
-import { SubscriptionScreen } from "../screens/SubscriptionScreen";
 import { EditProfileScreen } from "../screens/EditProfileScreen";
 import { FavoritesScreen } from "../screens/FavoritesScreen";
-import { PaymentHistoryScreen } from "../screens/PaymentHistoryScreen";
-import { PaymentMethodsScreen } from "../screens/PaymentMethodsScreen";
 import { InfoScreen } from "../screens/InfoScreen";
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -35,11 +32,8 @@ export function UserNavigator() {
         component={isBrowse ? BrowseOnlyScreen : ListPropertyScreen}
         options={{ animation: "slide_from_bottom" }}
       />
-      <Stack.Screen name="Subscription" component={SubscriptionScreen} />
       <Stack.Screen name="EditProfile" component={EditProfileScreen} />
       <Stack.Screen name="Favorites" component={FavoritesScreen} />
-      <Stack.Screen name="PaymentHistory" component={PaymentHistoryScreen} />
-      <Stack.Screen name="PaymentMethods" component={PaymentMethodsScreen} />
       <Stack.Screen name="Info" component={InfoScreen} />
     </Stack.Navigator>
   );

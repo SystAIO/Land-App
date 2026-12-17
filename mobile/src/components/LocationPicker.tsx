@@ -1,5 +1,5 @@
 import { MAP_PROVIDER } from "../constants/mapStyle";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -12,7 +12,6 @@ import * as Location from "expo-location";
 import MapView, { Marker, Polygon, Polyline } from "react-native-maps";
 import {
   Check,
-  Compass,
   LocateFixed,
   MapPin,
   Pentagon,
@@ -22,7 +21,7 @@ import {
   X,
 } from "lucide-react-native";
 
-import { colors, radii, shadow, spacing } from "../constants/theme";
+import { colors, radii, shadow } from "../constants/theme";
 import type { LatLng } from "../types";
 
 export type PickedPlace = {
@@ -33,61 +32,12 @@ export type PickedPlace = {
   pincode?: string;
 };
 
-const DIRECTIONS = [
-  { key: "N", label: "North", bearing: 0 },
-  { key: "NE", label: "Northeast", bearing: 45 },
-  { key: "E", label: "East", bearing: 90 },
-  { key: "SE", label: "Southeast", bearing: 135 },
-  { key: "S", label: "South", bearing: 180 },
-  { key: "SW", label: "Southwest", bearing: 225 },
-  { key: "W", label: "West", bearing: 270 },
-  { key: "NW", label: "Northwest", bearing: 315 },
-] as const;
-
-type DirectionKey = (typeof DIRECTIONS)[number]["key"];
-
-const EMPTY_EXTENTS: Record<DirectionKey, string> = {
-  N: "",
-  NE: "",
-  E: "",
-  SE: "",
-  S: "",
-  SW: "",
-  W: "",
-  NW: "",
-};
-
-const EARTH_RADIUS_M = 6378137;
 const EARTH_METERS_PER_LAT = 111320;
-
-/** Point at `distanceM` metres from (lat, lng) along `bearingDeg`. */
-function destinationPoint(
-  lat: number,
-  lng: number,
-  bearingDeg: number,
-  distanceM: number
-): LatLng {
-  const delta = distanceM / EARTH_RADIUS_M;
-  const brng = (bearingDeg * Math.PI) / 180;
-  const phi1 = (lat * Math.PI) / 180;
-  const lambda1 = (lng * Math.PI) / 180;
-  const phi2 = Math.asin(
-    Math.sin(phi1) * Math.cos(delta) + Math.cos(phi1) * Math.sin(delta) * Math.cos(brng)
-  );
-  const lambda2 =
-    lambda1 +
-    Math.atan2(
-      Math.sin(brng) * Math.sin(delta) * Math.cos(phi1),
-      Math.cos(delta) - Math.sin(phi1) * Math.sin(phi2)
-    );
-  return { latitude: (phi2 * 180) / Math.PI, longitude: (lambda2 * 180) / Math.PI };
-}
 
 /** Approximate boundary area (shoelace formula, equirectangular projection). */
 function boundaryAreaM2(points: LatLng[]): number {
   if (points.length < 3) return 0;
-  const originLat =
-    points.reduce((sum, point) => sum + point.latitude, 0) / points.length;
+  const originLat = points.reduce((sum, point) => sum + point.latitude, 0) / points.length;
   const cosLat = Math.cos((originLat * Math.PI) / 180);
   const originLng = points[0].longitude;
   const projected = points.map((point) => ({
@@ -101,13 +51,6 @@ function boundaryAreaM2(points: LatLng[]): number {
     twice += current.x * next.y - next.x * current.y;
   }
   return Math.abs(twice) / 2;
-}
-
-function sanitizeExtent(raw: string): string {
-  const cleaned = raw.replace(/[^\d.]/g, "");
-  const dot = cleaned.indexOf(".");
-  if (dot === -1) return cleaned;
-  return `${cleaned.slice(0, dot + 1)}${cleaned.slice(dot + 1).replace(/\./g, "")}`;
 }
 
 type NominatimAddress = {
@@ -140,6 +83,100 @@ type Props = {
   onBoundaryChange: (points: LatLng[]) => void;
 };
 
+/**
+ * The map is isolated from search state. Re-rendering a react-native-maps
+ * MapView while a TextInput is focused makes Android drop keyboard focus, so
+ * typing in the nearby-landmark search used to close the keyboard. Memoizing
+ * this subtree keeps the map untouched while the query/suggestions change.
+ */
+const MapCanvas = React.memo(function MapCanvas({
+  mapRef,
+  region,
+  hasPin,
+  latitude,
+  longitude,
+  boundary,
+  mode,
+  satellite,
+  onMapPress,
+  onDragEnd,
+}: {
+  mapRef: React.MutableRefObject<MapView | null>;
+  region: { latitude: number; longitude: number; latitudeDelta: number; longitudeDelta: number };
+  hasPin: boolean;
+  latitude: number | null;
+  longitude: number | null;
+  boundary: LatLng[];
+  mode: "pin" | "boundary";
+  satellite: boolean;
+  onMapPress: (latitude: number, longitude: number) => void;
+  onDragEnd: (latitude: number, longitude: number) => void;
+}) {
+  return (
+    <MapView
+      provider={MAP_PROVIDER}
+      ref={mapRef}
+      style={StyleSheet.absoluteFill}
+      initialRegion={region}
+      mapType={satellite ? "satellite" : "standard"}
+      toolbarEnabled={false}
+      showsCompass={false}
+      showsMyLocationButton={false}
+      showsUserLocation={false}
+      onPress={(event) => {
+        const coordinate = event.nativeEvent.coordinate;
+        onMapPress(coordinate.latitude, coordinate.longitude);
+      }}
+    >
+      {hasPin ? (
+        <Marker
+          coordinate={{ latitude: latitude as number, longitude: longitude as number }}
+          draggable={mode === "pin"}
+          onDragEnd={(event) => {
+            const coordinate = event.nativeEvent.coordinate;
+            onDragEnd(coordinate.latitude, coordinate.longitude);
+          }}
+          anchor={{ x: 0.5, y: 1 }}
+          tracksViewChanges
+        >
+          <View style={styles.pin}>
+            <MapPin size={20} color={colors.white} strokeWidth={2.5} />
+          </View>
+          <View style={styles.pinTip} />
+        </Marker>
+      ) : null}
+      {boundary.length >= 3 ? (
+        <Polygon
+          coordinates={boundary}
+          strokeColor="transparent"
+          strokeWidth={0}
+          fillColor="rgba(229,72,77,0.14)"
+        />
+      ) : null}
+      {boundary.length >= 2 ? (
+        <Polyline
+          coordinates={[...boundary, boundary[0]]}
+          strokeColor="#E5484D"
+          strokeWidth={2.5}
+          lineDashPattern={[9, 7]}
+        />
+      ) : null}
+      {mode === "boundary"
+        ? boundary.map((point, index) => (
+            <Marker
+              key={index}
+              coordinate={point}
+              anchor={{ x: 0.5, y: 1 }}
+              tracksViewChanges={false}
+            >
+              <Text style={styles.cornerPin}>📍</Text>
+            </Marker>
+          ))
+        : null}
+    </MapView>
+  );
+});
+
 export function LocationPicker({
   latitude,
   longitude,
@@ -150,14 +187,20 @@ export function LocationPicker({
 }: Props) {
   const mapRef = useRef<MapView | null>(null);
   const lastSearchAt = useRef(0);
-  const [mode, setMode] = useState<"pin" | "boundary" | "measure">("pin");
+  const [mode, setMode] = useState<"pin" | "boundary">("pin");
   const [satellite, setSatellite] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<NominatimResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [locating, setLocating] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [extents, setExtents] = useState<Record<DirectionKey, string>>({ ...EMPTY_EXTENTS });
+
+  // Keep callbacks stable across keystrokes so the memoized map (and the
+  // focused input) is not disturbed while the seller types a landmark.
+  const onPinChangeRef = useRef(onPinChange);
+  onPinChangeRef.current = onPinChange;
+  const onBoundaryChangeRef = useRef(onBoundaryChange);
+  onBoundaryChangeRef.current = onBoundaryChange;
 
   const hasPin = latitude !== null && longitude !== null;
   const region = useMemo(
@@ -170,41 +213,16 @@ export function LocationPicker({
     [defaultCenter.latitude, defaultCenter.longitude, latitude, longitude]
   );
 
-  const extentPoints = useMemo(() => {
-    if (!hasPin) return [] as LatLng[];
-    const points: LatLng[] = [];
-    for (const direction of DIRECTIONS) {
-      const raw = extents[direction.key].trim();
-      if (!raw) continue;
-      const distance = Number(raw);
-      if (!Number.isFinite(distance) || distance <= 0) continue;
-      points.push(
-        destinationPoint(latitude as number, longitude as number, direction.bearing, distance)
-      );
-    }
-    return points;
-  }, [extents, hasPin, latitude, longitude]);
-
-  // In measure mode the extents drive the actual boundary automatically.
-  const onBoundaryChangeRef = useRef(onBoundaryChange);
-  onBoundaryChangeRef.current = onBoundaryChange;
-  useEffect(() => {
-    if (mode !== "measure") return;
-    onBoundaryChangeRef.current(extentPoints.length >= 3 ? extentPoints : []);
-  }, [mode, extentPoints]);
-
   const boundaryArea = useMemo(() => boundaryAreaM2(boundary), [boundary]);
 
-  const reverseGeocode = async (lat: number, lng: number) => {
+  const reverseGeocode = useCallback(async (lat: number, lng: number) => {
     try {
       const addresses = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng });
       const entry = addresses[0];
       if (!entry) return;
-      const street = [entry.streetNumber, entry.street, entry.name]
-        .filter(Boolean)
-        .join(", ");
+      const street = [entry.streetNumber, entry.street, entry.name].filter(Boolean).join(", ");
       const locality = entry.district ?? entry.subregion ?? entry.name ?? "";
-      onPinChange(lat, lng, {
+      onPinChangeRef.current(lat, lng, {
         address: street || entry.name || entry.district || "",
         locality,
         city: entry.city ?? entry.subregion ?? entry.district ?? "",
@@ -214,29 +232,40 @@ export function LocationPicker({
     } catch {
       setNotice("We couldn’t fetch the address for this pin. You can type it below.");
     }
-  };
+  }, []);
 
-  const setPin = (lat: number, lng: number, focus = false) => {
-    setNotice(null);
-    onPinChange(lat, lng);
-    if (focus) {
-      mapRef.current?.animateToRegion(
-        { latitude: lat, longitude: lng, latitudeDelta: 0.012, longitudeDelta: 0.012 },
-        300
-      );
-    }
-    void reverseGeocode(lat, lng);
-  };
+  const setPin = useCallback(
+    (lat: number, lng: number, focus = false) => {
+      setNotice(null);
+      onPinChangeRef.current(lat, lng);
+      if (focus) {
+        mapRef.current?.animateToRegion(
+          { latitude: lat, longitude: lng, latitudeDelta: 0.012, longitudeDelta: 0.012 },
+          300
+        );
+      }
+      void reverseGeocode(lat, lng);
+    },
+    [reverseGeocode]
+  );
 
-  const mapTapped = (lat: number, lng: number) => {
-    if (mode === "boundary") {
-      onBoundaryChange([...boundary, { latitude: lat, longitude: lng }]);
-      return;
-    }
-    setPin(lat, lng);
-  };
+  const mapTapped = useCallback(
+    (lat: number, lng: number) => {
+      if (mode === "boundary") {
+        onBoundaryChangeRef.current([...boundary, { latitude: lat, longitude: lng }]);
+        return;
+      }
+      setPin(lat, lng);
+    },
+    [boundary, mode, setPin]
+  );
 
-  const useCurrentLocation = async () => {
+  const onMarkerDragEnd = useCallback(
+    (lat: number, lng: number) => setPin(lat, lng),
+    [setPin]
+  );
+
+  const useCurrentLocation = useCallback(async () => {
     setLocating(true);
     setNotice(null);
     try {
@@ -255,7 +284,7 @@ export function LocationPicker({
     } finally {
       setLocating(false);
     }
-  };
+  }, [mode, setPin]);
 
   const searchPlace = async () => {
     const term = query.trim();
@@ -334,13 +363,8 @@ export function LocationPicker({
     setQuery(result.display_name.split(",").slice(0, 2).join(", "));
     setResults([]);
     setNotice(null);
-    onPinChange(lat, lng, {
-      address:
-        street ||
-        result.display_name
-          .split(",")
-          .slice(0, 2)
-          .join(", "),
+    onPinChangeRef.current(lat, lng, {
+      address: street || result.display_name.split(",").slice(0, 2).join(", "),
       locality,
       city,
       state: address.state ?? "",
@@ -355,67 +379,18 @@ export function LocationPicker({
   return (
     <View style={styles.wrap}>
       <View style={styles.mapBox}>
-        <MapView
-provider={MAP_PROVIDER}
-                  ref={mapRef}
-          style={StyleSheet.absoluteFill}
-          initialRegion={region}
-          mapType={satellite ? "satellite" : "standard"}
-          toolbarEnabled={false}
-          showsCompass={false}
-          showsMyLocationButton={false}
-          showsUserLocation={false}
-          onPress={(event) => {
-            const coordinate = event.nativeEvent.coordinate;
-            mapTapped(coordinate.latitude, coordinate.longitude);
-          }}
-        >
-          {hasPin ? (
-            <Marker
-              coordinate={{ latitude: latitude as number, longitude: longitude as number }}
-              draggable={mode === "pin"}
-              onDragEnd={(event) => {
-                const coordinate = event.nativeEvent.coordinate;
-                setPin(coordinate.latitude, coordinate.longitude);
-              }}
-              anchor={{ x: 0.5, y: 1 }}
-              tracksViewChanges
-            >
-              <View style={styles.pin}>
-                <MapPin size={20} color={colors.white} strokeWidth={2.5} />
-              </View>
-              <View style={styles.pinTip} />
-            </Marker>
-          ) : null}
-          {boundary.length >= 3 ? (
-            <Polygon
-              coordinates={boundary}
-              strokeColor="transparent"
-              strokeWidth={0}
-              fillColor="rgba(229,72,77,0.14)"
-            />
-          ) : null}
-          {boundary.length >= 2 ? (
-            <Polyline
-              coordinates={[...boundary, boundary[0]]}
-              strokeColor="#E5484D"
-              strokeWidth={2.5}
-              lineDashPattern={[9, 7]}
-            />
-          ) : null}
-          {mode !== "pin"
-            ? boundary.map((point, index) => (
-                <Marker
-                  key={index}
-                  coordinate={point}
-                  anchor={{ x: 0.5, y: 0.5 }}
-                  tracksViewChanges={false}
-                >
-                  <View style={styles.cornerDot} />
-                </Marker>
-              ))
-            : null}
-        </MapView>
+        <MapCanvas
+          mapRef={mapRef}
+          region={region}
+          hasPin={hasPin}
+          latitude={latitude}
+          longitude={longitude}
+          boundary={boundary}
+          mode={mode}
+          satellite={satellite}
+          onMapPress={mapTapped}
+          onDragEnd={onMarkerDragEnd}
+        />
 
         <View style={styles.searchArea}>
           <View style={styles.searchWrap}>
@@ -429,6 +404,8 @@ provider={MAP_PROVIDER}
               returnKeyType="search"
               onSubmitEditing={searchPlace}
               autoCorrect={false}
+              blurOnSubmit={false}
+              accessibilityLabel="Nearby landmark search"
             />
             {query ? (
               <Pressable
@@ -529,17 +506,6 @@ provider={MAP_PROVIDER}
               Boundary
             </Text>
           </Pressable>
-          <Pressable
-            onPress={() => setMode("measure")}
-            style={[styles.modeButton, mode === "measure" && styles.modeButtonActive]}
-            accessibilityRole="button"
-            accessibilityLabel="Measure plot extents"
-          >
-            <Compass size={13} color={mode === "measure" ? colors.white : colors.ink} />
-            <Text style={[styles.modeText, mode === "measure" && styles.modeTextActive]}>
-              Measure
-            </Text>
-          </Pressable>
         </View>
 
         {mode === "boundary" ? (
@@ -551,13 +517,19 @@ provider={MAP_PROVIDER}
                   : `${boundary.length} corners marked`}
               </Text>
               <Text style={styles.boundaryHint}>
-                Tap the map at each plot corner. This outline is optional.
+                Tap the map at each plot corner. The area is calculated automatically.
               </Text>
+              {boundary.length >= 3 ? (
+                <Text style={styles.boundaryArea}>
+                  ≈ {Math.round(boundaryArea).toLocaleString()} m² ·{" "}
+                  {(boundaryArea / 4046.86).toFixed(2)} acres
+                </Text>
+              ) : null}
             </View>
             {boundary.length ? (
               <>
                 <Pressable
-                  onPress={() => onBoundaryChange(boundary.slice(0, -1))}
+                  onPress={() => onBoundaryChangeRef.current(boundary.slice(0, -1))}
                   style={styles.smallButton}
                   accessibilityRole="button"
                   accessibilityLabel="Undo boundary point"
@@ -565,7 +537,7 @@ provider={MAP_PROVIDER}
                   <Undo2 size={13} color={colors.ink} />
                 </Pressable>
                 <Pressable
-                  onPress={() => onBoundaryChange([])}
+                  onPress={() => onBoundaryChangeRef.current([])}
                   style={styles.smallButton}
                   accessibilityRole="button"
                   accessibilityLabel="Clear boundary"
@@ -583,63 +555,6 @@ provider={MAP_PROVIDER}
                 <Check size={14} color={colors.success} />
               </Pressable>
             )}
-          </View>
-        ) : mode === "measure" ? (
-          <View style={styles.measurePanel}>
-            <View style={styles.measureHeader}>
-              <Text style={styles.boundaryTitle}>Measure from the pin</Text>
-              {DIRECTIONS.some((direction) => extents[direction.key].trim()) ? (
-                <Pressable
-                  onPress={() => setExtents({ ...EMPTY_EXTENTS })}
-                  style={styles.smallButton}
-                  accessibilityRole="button"
-                  accessibilityLabel="Clear measurements"
-                >
-                  <X size={13} color={colors.danger} />
-                </Pressable>
-              ) : null}
-            </View>
-            <Text style={styles.boundaryHint}>
-              How far does the plot extend from the pin, in metres? The dotted outline appears
-              on the map as you type.
-            </Text>
-            {!hasPin ? (
-              <Text style={styles.measureWarn}>
-                Place a pin first (tap the map or the locate button), then type the distances.
-              </Text>
-            ) : null}
-            <View style={styles.extentGrid}>
-              {DIRECTIONS.map((direction) => (
-                <View key={direction.key} style={styles.extentCell}>
-                  <Text style={styles.extentLabel}>{direction.key}</Text>
-                  <TextInput
-                    value={extents[direction.key]}
-                    onChangeText={(text) =>
-                      setExtents((current) => ({
-                        ...current,
-                        [direction.key]: sanitizeExtent(text),
-                      }))
-                    }
-                    placeholder="0"
-                    placeholderTextColor={colors.faint}
-                    keyboardType="decimal-pad"
-                    editable={hasPin}
-                    style={[
-                      styles.extentInput,
-                      !hasPin && { backgroundColor: colors.lineSoft, color: colors.faint },
-                    ]}
-                    accessibilityLabel={`Extent toward ${direction.label} in metres`}
-                  />
-                </View>
-              ))}
-            </View>
-            <Text style={styles.measureMeta}>
-              {boundary.length >= 3
-                ? `${boundary.length} corners · ≈ ${Math.round(boundaryArea).toLocaleString()} m² · ${(
-                    boundaryArea / 4046.86
-                  ).toFixed(2)} acres`
-                : "Enter at least three directions to draw the dotted outline"}
-            </Text>
           </View>
         ) : (
           <View style={styles.hintPill} pointerEvents="none">
@@ -704,6 +619,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
     borderRadius: radii.md,
     marginTop: 6,
+    maxHeight: 220,
     overflow: "hidden",
     paddingBottom: 4,
     ...shadow.raised,
@@ -814,82 +730,11 @@ const styles = StyleSheet.create({
     zIndex: 10,
     ...shadow.raised,
   },
-  measurePanel: {
-    position: "absolute",
-    left: 10,
-    right: 10,
-    bottom: 56,
-    backgroundColor: colors.white,
-    borderRadius: radii.md,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    gap: 6,
-    zIndex: 10,
-    ...shadow.raised,
-  },
-  measureHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  measureWarn: {
-    fontSize: 8.5,
-    lineHeight: 12,
-    fontWeight: "700",
-    color: colors.warning,
-    backgroundColor: colors.warningSoft,
-    borderRadius: radii.sm,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-  },
-  extentGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-    marginTop: 2,
-  },
-  extentCell: {
-    width: "23%",
-    gap: 2,
-  },
-  extentLabel: {
-    fontSize: 8.5,
-    fontWeight: "900",
-    letterSpacing: 0.4,
-    color: colors.faint,
-    textAlign: "center",
-  },
-  extentInput: {
-    height: 34,
-    borderRadius: radii.sm,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.white,
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.ink,
-    textAlign: "center",
-    paddingHorizontal: 2,
-  },
-  measureMeta: {
-    fontSize: 8.5,
-    lineHeight: 13,
-    fontWeight: "700",
+  boundaryArea: {
+    fontSize: 9.5,
+    fontWeight: "800",
     color: colors.primary,
-    backgroundColor: colors.primaryTint,
-    borderRadius: radii.sm,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    textAlign: "center",
-  },
-  cornerDot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: "#E5484D",
-    borderWidth: 2,
-    borderColor: colors.white,
+    marginTop: 3,
   },
   boundaryTitle: {
     fontSize: 10.5,
@@ -908,6 +753,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.canvas,
     alignItems: "center",
     justifyContent: "center",
+  },
+  cornerPin: {
+    fontSize: 26,
+    lineHeight: 26,
   },
   pin: {
     width: 38,

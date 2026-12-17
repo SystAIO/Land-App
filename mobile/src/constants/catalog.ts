@@ -10,14 +10,15 @@ export const PROPERTY_TYPES: {
   { id: "house", label: "Independent house", short: "Houses" },
   { id: "commercial", label: "Commercial", short: "Commercial" },
   { id: "agricultural", label: "Agricultural land", short: "Agri land" },
+  { id: "on_road", label: "On Road Property", short: "On Road" },
 ];
 
 export const AREA_UNITS: { id: AreaUnit; label: string; short: string }[] = [
-  { id: "sqft", label: "Square feet", short: "sq ft" },
-  { id: "sqm", label: "Square metre", short: "sq m" },
+  { id: "dismil", label: "Dismil", short: "Dismil" },
   { id: "acre", label: "Acre", short: "Acre" },
   { id: "kattha", label: "Kattha", short: "Kattha" },
-  { id: "dismil", label: "Dismil", short: "Dismil" },
+  { id: "sqft", label: "Square feet", short: "sq ft" },
+  { id: "sqm", label: "Square metre", short: "sq m" },
   { id: "bigha", label: "Bigha", short: "Bigha" },
 ];
 
@@ -26,7 +27,29 @@ export const LISTING_TYPES: { id: ListingType; label: string }[] = [
   { id: "rent", label: "For rent" },
 ];
 
-export const CITIES = [
+export type CityEntry = {
+  city: string;
+  state: string;
+  latitude: number;
+  longitude: number;
+};
+
+/** Stable key for de-duplicating cities typed by sellers. */
+export function normalizeCityKey(name: string): string {
+  const trimmed = name.trim().replace(/\s+/g, " ").toLowerCase();
+  const aliases: Record<string, string> = {
+    bangalore: "bengaluru",
+    bombay: "mumbai",
+    madras: "chennai",
+    calcutta: "kolkata",
+    banaras: "varanasi",
+    "dhanbad city": "dhanbad",
+  };
+  return aliases[trimmed] ?? trimmed;
+}
+
+export const CITIES: CityEntry[] = [
+  { city: "Dhanbad", state: "Jharkhand", latitude: 23.8103, longitude: 86.4312 },
   { city: "Pune", state: "Maharashtra", latitude: 18.5204, longitude: 73.8567 },
   { city: "Mumbai", state: "Maharashtra", latitude: 19.076, longitude: 72.8777 },
   { city: "Nashik", state: "Maharashtra", latitude: 19.9975, longitude: 73.7898 },
@@ -34,7 +57,7 @@ export const CITIES = [
   { city: "Bhagalpur", state: "Bihar", latitude: 25.2425, longitude: 86.9842 },
   { city: "Bengaluru", state: "Karnataka", latitude: 12.9716, longitude: 77.5946 },
   { city: "Hyderabad", state: "Telangana", latitude: 17.385, longitude: 78.4867 },
-] as const;
+];
 
 export const NEARBY_SUGGESTIONS = [
   "School",

@@ -13,6 +13,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
 import {
+  Bell,
   Check,
   ChevronRight,
   Search,
@@ -30,11 +31,15 @@ export function AdminShell({
   title,
   subtitle,
   right,
+  onNotifications,
+  unreadCount = 0,
   children,
 }: {
   title: string;
   subtitle: string;
   right?: React.ReactNode;
+  onNotifications?: () => void;
+  unreadCount?: number;
   children: React.ReactNode;
 }) {
   return (
@@ -54,7 +59,17 @@ export function AdminShell({
             </View>
             <Text style={styles.brandText}>ADMIN CONSOLE</Text>
           </View>
-          {right}
+          <View style={styles.headerActions}>
+            {onNotifications ? (
+              <AdminHeaderButton
+                icon={<Bell size={17} color={colors.white} />}
+                onPress={onNotifications}
+                label="Admin notifications"
+                badge={unreadCount}
+              />
+            ) : null}
+            {right}
+          </View>
         </View>
         <Text style={styles.title}>{title}</Text>
         <Text style={styles.subtitle}>{subtitle}</Text>
@@ -501,6 +516,11 @@ const styles = StyleSheet.create({
   body: {
     flex: 1,
     backgroundColor: colors.canvas,
+  },
+  headerActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
   },
   headerButton: {
     width: 38,

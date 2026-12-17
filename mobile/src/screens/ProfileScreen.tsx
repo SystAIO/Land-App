@@ -19,8 +19,6 @@ import {
   BadgeCheck,
   Bell,
   ChevronRight,
-  CreditCard,
-  Crown,
   FileText,
   Gift,
   Heart,
@@ -31,12 +29,9 @@ import {
   LogOut,
   Pencil,
   Phone,
-  ReceiptText,
   RotateCcw,
   Settings,
-  Ticket,
   UserRound,
-  Wallet,
 } from "lucide-react-native";
 
 import { Avatar } from "../components/Avatar";
@@ -183,91 +178,7 @@ export function ProfileScreen({ navigation }: Props) {
             <ProfileStat value={pendingCount} label="In review" />
           </View>
 
-          <Pressable
-            onPress={() => navigation.navigate("Subscription")}
-            accessibilityRole="button"
-            accessibilityLabel="Open subscription"
-            style={({ pressed }) => [{ opacity: pressed ? 0.94 : 1 }]}
-          >
-            <LinearGradient
-              colors={["#FBE3AB", "#F1C363"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={styles.goldStrip}
-            >
-              <View style={styles.goldIcon}>
-                <Crown size={17} color="#6B4B08" strokeWidth={2.1} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.goldTitle}>
-                  {profile?.free_listing_used
-                    ? "SystIO Gold · ₹100 per extra listing"
-                    : "SystIO Gold · First listing free"}
-                </Text>
-                <Text style={styles.goldSub}>
-                  {profile?.free_listing_used
-                    ? "Your free listing has been used"
-                    : "A benefit that stays with your account"}
-                </Text>
-              </View>
-              <ChevronRight size={17} color="#6B4B08" strokeWidth={2.5} />
-            </LinearGradient>
-          </Pressable>
         </LinearGradient>
-
-        <View style={styles.moneyRow}>
-          <Pressable
-            onPress={() => navigation.navigate("PaymentHistory")}
-            style={({ pressed }) => [styles.moneyCard, { opacity: pressed ? 0.94 : 1 }]}
-          >
-            <View style={styles.moneyTop}>
-              <View style={[styles.moneyIcon, { backgroundColor: colors.successSoft }]}>
-                <Wallet size={18} color={colors.success} strokeWidth={2} />
-              </View>
-              <View style={styles.moneyArrow}>
-                <ChevronRight size={14} color={colors.faint} />
-              </View>
-            </View>
-            <Text style={styles.moneyLabel}>Money</Text>
-            <Text style={styles.moneyValue}>₹0</Text>
-            <Text style={styles.moneyHint}>View payments</Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => showToast("No coupons yet. New seller offers will appear here.", "info")}
-            style={({ pressed }) => [styles.moneyCard, { opacity: pressed ? 0.94 : 1 }]}
-          >
-            <View style={styles.moneyTop}>
-              <View style={[styles.moneyIcon, { backgroundColor: colors.violetSoft }]}>
-                <Ticket size={18} color={colors.violet} strokeWidth={2} />
-              </View>
-              <View style={styles.moneyArrow}>
-                <ChevronRight size={14} color={colors.faint} />
-              </View>
-            </View>
-            <Text style={styles.moneyLabel}>Coupons</Text>
-            <Text style={styles.moneyValue}>0</Text>
-            <Text style={styles.moneyHint}>Your coupons</Text>
-          </Pressable>
-        </View>
-
-        <Pressable
-          onPress={() => {
-            showToast("Referral rewards are coming soon.", "info");
-          }}
-          style={styles.referCard}
-        >
-          <View style={styles.referIcon}>
-            <Gift size={19} color={colors.primary} strokeWidth={2} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.referTitle}>Refer a seller, earn a free listing</Text>
-            <Text style={styles.referBody}>
-              Invite another owner or broker. Earn a ₹100 listing credit when they publish.
-            </Text>
-          </View>
-          <ChevronRight size={16} color={colors.faint} />
-        </Pressable>
 
         <MenuCard title="Your activity">
           <MenuRow
@@ -283,18 +194,6 @@ export function ProfileScreen({ navigation }: Props) {
             subtitle="Your shortlist"
             value={`${favoriteIds.length}`}
             onPress={() => navigation.navigate("Favorites")}
-          />
-          <MenuRow
-            icon={<ReceiptText size={18} color={colors.violet} />}
-            label="Payments & receipts"
-            subtitle="Listing fees and invoices"
-            onPress={() => navigation.navigate("PaymentHistory")}
-          />
-          <MenuRow
-            icon={<Crown size={18} color={colors.goldDeep} />}
-            label="Subscription"
-            subtitle="Free listing and ₹100 pricing"
-            onPress={() => navigation.navigate("Subscription")}
             last
           />
         </MenuCard>
@@ -355,12 +254,6 @@ export function ProfileScreen({ navigation }: Props) {
             }
           />
           <MenuRow
-            icon={<CreditCard size={18} color={colors.body} />}
-            label="Payment methods"
-            subtitle="UPI, cards and netbanking"
-            onPress={() => navigation.navigate("PaymentMethods")}
-          />
-          <MenuRow
             icon={<HelpCircle size={18} color={colors.body} />}
             label="Help & support"
             onPress={() => navigation.navigate("Info", { kind: "help" })}
@@ -381,7 +274,7 @@ export function ProfileScreen({ navigation }: Props) {
             <MenuRow
               icon={<RotateCcw size={18} color={colors.danger} />}
               label="Reset demo data"
-              subtitle="Clear accounts, listings and payments"
+              subtitle="Clear accounts, listings and saved items"
               onPress={handleReset}
               danger
               last
@@ -405,9 +298,7 @@ export function ProfileScreen({ navigation }: Props) {
           />
           <Text style={styles.footerText}>SystIO Land · v1.0.0</Text>
           <Text style={styles.footerFine}>
-            {isDemo
-              ? "Demo mode · local data only"
-              : "Secured by the backend · payments by Razorpay"}
+            {isDemo ? "Demo mode · local data only" : "Secured by the backend"}
           </Text>
         </View>
       </ScrollView>

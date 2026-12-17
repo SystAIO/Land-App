@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import {
+  Alert,
   Linking,
   Pressable,
   RefreshControl,
@@ -34,8 +35,11 @@ import {
 import { EmptyState } from "../../components/EmptyState";
 import { colors, radii, shadow, spacing } from "../../constants/theme";
 import { useAdmin } from "../../context/AdminContext";
+import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { adminUpdateUserRole } from "../../services/api";
 import type { AdminStackParamList, AdminTabParamList } from "../../navigation/types";
-import type { Profile, Property } from "../../types";
+import type { Profile, Property, UserRole } from "../../types";
 import { formatDate, formatPhone, formatPrice } from "../../utils/format";
 import { roleLabelUpper } from "../../utils/roles";
 
@@ -47,7 +51,9 @@ type Props = CompositeScreenProps<
 type RoleFilter = "all" | "owner" | "broker" | "browse";
 
 export function AdminUsersScreen({ navigation }: Props) {
-  const { data, stats, refreshing, refresh, error } = useAdmin();
+  const { data, stats, refreshing, refresh, error, unreadCount } = useAdmin();
+  const { profile } = useAuth();
+  const { showToast } = useToast();
   const [search, setSearch] = useState("");
   const [role, setRole] = useState<RoleFilter>("all");
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -93,11 +99,47 @@ export function AdminUsersScreen({ navigation }: Props) {
   }, [role, search, users]);
 
   const freeUsed = users.filter((user) => user.free_listing_used).length;
+  const adminCount = data.profiles.filter((user) => user.role === "admin").length;
+
+  const changeRole = async (userId: string, role: UserRole) => {
+    const target = data.profiles.find((user) => user.id === userId);
+    if (!target || userId === profile?.id) return;
+    if (target.role === "admin" && role !== "admin" && adminCount <= 1) {
+      showToast("The last admin cannot be demoted.", "error");
+      return;
+    }
+    const apply = async () => {
+      try {
+        await adminUpdateUserRole(userId, role);
+        await refresh();
+        showToast(`Role updated to ${role}.`, "success");
+      } catch (error) {
+        showToast(
+          error instanceof Error ? error.message : "Could not update the role.",
+          "error"
+        );
+      }
+    };
+    if (role === "admin") {
+      Alert.alert(
+        "Promote to admin?",
+        "This user will be able to approve listings and see all admin data.",
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Promote", style: "destructive", onPress: () => void apply() },
+        ]
+      );
+      return;
+    }
+    await apply();
+  };
 
   return (
     <AdminShell
       title="People"
       subtitle="Owners, brokers, browsers and the listings they bring to the marketplace."
+      onNotifications={() => navigation.navigate("AdminNotifications")}
+      unreadCount={unreadCount}
       right={
         <View style={styles.countPill}>
           <Users size={12} color={colors.gold} />
@@ -208,6 +250,9 @@ export function AdminUsersScreen({ navigation }: Props) {
                   onOpenProperty={(id) =>
                     navigation.navigate("AdminPropertyDetail", { id })
                   }
+                  currentUserId={profile?.id ?? null}
+                  adminCount={adminCount}
+                  onRoleChange={changeRole}
                 />
               );
             })}
@@ -245,6 +290,9 @@ function UserCard({
   expanded,
   onToggle,
   onOpenProperty,
+  currentUserId,
+  adminCount,
+  onRoleChange,
 }: {
   user: Profile;
   listings: Property[];
@@ -252,10 +300,26 @@ function UserCard({
   expanded: boolean;
   onToggle: () => void;
   onOpenProperty: (id: string) => void;
+  currentUserId: string | null;
+  adminCount: number;
+  onRoleChange: (userId: string, role: UserRole) => Promise<void>;
 }) {
+  const [roleBusy, setRoleBusy] = useState(false);
   const approved = listings.filter((property) => property.status === "approved").length;
   const pending = listings.filter((property) => property.status === "pending").length;
   const phone = user.phone ? `+91 ${formatPhone(user.phone)}` : null;
+  const isSelf = user.id === currentUserId;
+  const isLastAdmin = user.role === "admin" && adminCount <= 1;
+
+  const applyRole = async (role: UserRole) => {
+    if (roleBusy || role === user.role) return;
+    setRoleBusy(true);
+    try {
+      await onRoleChange(user.id, role);
+    } finally {
+      setRoleBusy(false);
+    }
+  };
 
   return (
     <View style={styles.userCard}>
@@ -431,6 +495,36 @@ function UserCard({
             <Text style={styles.noListings}>
               This user hasn’t created a property yet.
             </Text>
+          )}
+
+          <Text style={styles.roleLabel}>ACCOUNT ROLE</Text>
+          {isSelf || isLastAdmin ? (
+            <Text style={styles.roleNote}>
+              {isSelf
+                ? "You cannot change your own role."
+                : "The last admin cannot be demoted."}
+            </Text>
+          ) : (
+            <View style={styles.roleChips}>
+              {(["owner", "broker", "browse", "admin"] as UserRole[]).map((role) => {
+                const active = user.role === role;
+                return (
+                  <Pressable
+                    key={role}
+                    onPress={() => void applyRole(role)}
+                    disabled={roleBusy || active}
+                    style={[styles.roleChip, active && styles.roleChipActive]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active, disabled: roleBusy || active }}
+                    accessibilityLabel={`Set role to ${role}`}
+                  >
+                    <Text style={[styles.roleChipText, active && styles.roleChipTextActive]}>
+                      {roleLabelUpper(role)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
           )}
         </View>
       ) : null}
@@ -690,6 +784,43 @@ const styles = StyleSheet.create({
   noListings: {
     fontSize: 9,
     color: colors.faint,
+  },
+  roleLabel: {
+    fontSize: 7,
+    fontWeight: "900",
+    letterSpacing: 0.5,
+    color: colors.faint,
+    marginTop: 12,
+    marginBottom: 6,
+  },
+  roleNote: {
+    fontSize: 8.5,
+    color: colors.muted,
+  },
+  roleChips: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  roleChip: {
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: colors.line,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    backgroundColor: colors.white,
+  },
+  roleChipActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  roleChipText: {
+    fontSize: 8,
+    fontWeight: "800",
+    color: colors.body,
+  },
+  roleChipTextActive: {
+    color: colors.white,
   },
   noteCard: {
     flexDirection: "row",

@@ -32,7 +32,7 @@ import { EmptyState } from "../components/EmptyState";
 import { IndiaStaticMap } from "../components/IndiaStaticMap";
 import { LocationSheet } from "../components/LocationSheet";
 import { Chip } from "../components/Pills";
-import { CITIES, PROPERTY_TYPES, propertyTypeShort } from "../constants/catalog";
+import { PROPERTY_TYPES, propertyTypeShort } from "../constants/catalog";
 import { colors, radii, shadow, spacing } from "../constants/theme";
 import { useAuth } from "../context/AuthContext";
 import { useListings } from "../context/ListingsContext";
@@ -111,11 +111,11 @@ function IntroPin({ delay, opacity }: { delay: number; opacity: Animated.Value }
 export function ExploreScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
   const { profile } = useAuth();
-  const { properties, myProperties, loading } = useListings();
+  const { properties, myProperties, loading, cities } = useListings();
   const mapRef = useRef<MapView | null>(null);
 
   const [mapReady, setMapReady] = useState(false);
-  const [city, setCity] = useState(route.params?.city ?? "Pune");
+  const [city, setCity] = useState(route.params?.city ?? "Dhanbad");
   const [citySheet, setCitySheet] = useState(false);
   const [type, setType] = useState<PropertyType | "all">("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -134,7 +134,6 @@ export function ExploreScreen({ navigation, route }: Props) {
   const globeSpin = useRef(new Animated.Value(0)).current;
   const introPinsOpacity = useRef(new Animated.Value(0)).current;
   const indiaMapOpacity = useRef(new Animated.Value(0)).current;
-  const realPinsOpacity = useRef(new Animated.Value(introPlayedThisLaunch ? 1 : 0)).current;
   const uiOpacity = useRef(new Animated.Value(1)).current;
   const globeRotation = globeSpin.interpolate({
     inputRange: [0, 1],
@@ -145,7 +144,7 @@ export function ExploreScreen({ navigation, route }: Props) {
     if (route.params?.city) setCity(route.params.city);
   }, [route.params?.city]);
 
-  const cityEntry = CITIES.find((entry) => entry.city === city) ?? CITIES[0];
+  const cityEntry = cities.find((entry) => entry.city === city) ?? cities[0];
 
   // The seller sees their own draft/pending listings immediately, with the
   // boundaries they drew. Other users still only see admin-approved listings.
@@ -183,7 +182,7 @@ export function ExploreScreen({ navigation, route }: Props) {
     if (targetCity === "All cities") {
       return { latitude: 21.5, longitude: 79, latitudeDelta: 18, longitudeDelta: 18 };
     }
-    const entry = CITIES.find((item) => item.city === targetCity);
+    const entry = cities.find((item) => item.city === targetCity);
     if (entry) {
       return {
         latitude: entry.latitude,
@@ -210,7 +209,7 @@ export function ExploreScreen({ navigation, route }: Props) {
         longitudeDelta: Math.max(0.02, maxLng - minLng + 0.02),
       };
     }
-    const fallback = CITIES[0];
+    const fallback = cities[0];
     return {
       latitude: fallback.latitude,
       longitude: fallback.longitude,
@@ -233,7 +232,6 @@ export function ExploreScreen({ navigation, route }: Props) {
     globeOpacity.setValue(0);
     introPinsOpacity.setValue(0);
     indiaMapOpacity.setValue(0);
-    realPinsOpacity.setValue(1);
     uiOpacity.setValue(1);
     mapRef.current?.animateToRegion(regionForCity(cityRef.current), 400);
     setIntroPhase("done");
@@ -253,7 +251,6 @@ export function ExploreScreen({ navigation, route }: Props) {
     globeSpin.setValue(0);
     introPinsOpacity.setValue(0);
     indiaMapOpacity.setValue(0);
-    realPinsOpacity.setValue(0);
     uiOpacity.setValue(0);
     mapRef.current?.setCamera(WORLD_CAMERA);
 
@@ -331,12 +328,6 @@ export function ExploreScreen({ navigation, route }: Props) {
           );
         }, 120);
       }
-      Animated.timing(realPinsOpacity, {
-        toValue: 1,
-        duration: 350,
-        delay: 100,
-        useNativeDriver: true,
-      }).start();
       Animated.timing(uiOpacity, {
         toValue: 1,
         duration: 350,
@@ -414,7 +405,6 @@ export function ExploreScreen({ navigation, route }: Props) {
           : null}
         {showRealPins
           ? visible.map((property) => {
-              const active = property.id === selectedId;
               const own = ownDraftIds.has(property.id);
               return (
                 <Marker
@@ -428,19 +418,15 @@ export function ExploreScreen({ navigation, route }: Props) {
                     navigation.navigate("PropertyDetail", { id: property.id });
                   }}
                   anchor={{ x: 0.5, y: 1 }}
-                  tracksViewChanges
+                  tracksViewChanges={false}
                 >
+                  {/* The tag is static and fully opaque from the first render.
+                      An animated opacity here is captured stale by react-native-maps
+                      (the pin only refreshed after a tap re-snapshot). */}
                   <View pointerEvents="none">
-                  <Animated.View style={{ opacity: realPinsOpacity }}>
                     <View style={styles.pinWrap}>
-                      <View style={[styles.pin, active && styles.pinActive, own && styles.pinOwn]}>
-                        <Text
-                          style={[
-                            styles.pinText,
-                            active && styles.pinTextActive,
-                            own && styles.pinOwnText,
-                          ]}
-                        >
+                      <View style={[styles.pin, own && styles.pinOwn]}>
+                        <Text style={[styles.pinText, own && styles.pinOwnText]}>
                           {own
                             ? `${formatShortPrice(property.price)} · ${
                                 property.status === "draft" ? "Draft" : "Pending"
@@ -448,18 +434,11 @@ export function ExploreScreen({ navigation, route }: Props) {
                             : formatShortPrice(property.price)}
                         </Text>
                         {property.listing_type === "rent" ? (
-                          <Text style={[styles.pinRent, active && styles.pinTextActive]}>/mo</Text>
+                          <Text style={styles.pinRent}>/mo</Text>
                         ) : null}
                       </View>
-                      <View
-                        style={[
-                          styles.pinCaret,
-                          active && styles.pinCaretActive,
-                          own && styles.pinCaretOwn,
-                        ]}
-                      />
+                      <View style={[styles.pinCaret, own && styles.pinCaretOwn]} />
                     </View>
-                  </Animated.View>
                   </View>
                 </Marker>
               );
@@ -930,10 +909,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 3 },
     elevation: 4,
   },
-  pinActive: {
-    backgroundColor: "#B93A3E",
-    borderColor: "#FFFFFF",
-  },
   pinOwn: {
     backgroundColor: colors.goldSoft,
     borderColor: colors.goldDeep,
@@ -947,13 +922,10 @@ const styles = StyleSheet.create({
     color: colors.white,
     letterSpacing: -0.2,
   },
-  pinTextActive: {
-    color: colors.white,
-  },
   pinRent: {
     fontSize: 7.5,
     fontWeight: "700",
-    color: "rgba(255,255,255,0.85)",
+    color: colors.white,
   },
   pinCaret: {
     width: 0,
@@ -965,9 +937,6 @@ const styles = StyleSheet.create({
     borderRightColor: "transparent",
     borderTopColor: "#E5484D",
     marginTop: -1,
-  },
-  pinCaretActive: {
-    borderTopColor: "#B93A3E",
   },
   pinCaretOwn: {
     borderTopColor: colors.goldSoft,

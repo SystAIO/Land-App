@@ -17,7 +17,13 @@ export type Profile = {
 };
 
 export type ListingType = "sale" | "rent";
-export type PropertyType = "plot" | "flat" | "house" | "commercial" | "agricultural";
+export type PropertyType =
+  | "plot"
+  | "flat"
+  | "house"
+  | "commercial"
+  | "agricultural"
+  | "on_road";
 export type AreaUnit = "sqft" | "sqm" | "acre" | "kattha" | "dismil" | "bigha";
 export type PropertyStatus = "draft" | "pending" | "approved" | "declined";
 
@@ -62,6 +68,8 @@ export type Property = {
   images: string[];
   youtube_url?: string | null;
   nearby_landmarks: NearbyLandmark[];
+  /** Frontage exactly as the seller entered it, e.g. "40" for "Front: 40 ft". */
+  front_feet?: string | null;
   status: PropertyStatus;
   admin_note?: string | null;
   is_featured: boolean;
@@ -115,6 +123,7 @@ export type Payment = {
 };
 
 export type CheckoutSession =
+  | { mode: "no_payment"; propertyId: string }
   | { mode: "free"; propertyId: string }
   | { mode: "already_paid"; propertyId: string }
   | { mode: "demo"; propertyId: string; amount: number; currency: string }

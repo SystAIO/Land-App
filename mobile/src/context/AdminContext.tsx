@@ -6,6 +6,7 @@ import React, {
   useMemo,
   useState,
 } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { useAuth } from "./AuthContext";
 import type { AdminData, AdminStats, Profile, Property, PropertyStatus } from "../types";
@@ -16,17 +17,31 @@ import {
   fetchAdminData,
 } from "../services/api";
 
+export type AdminNotification = {
+  id: string;
+  kind: "pending" | "updated";
+  title: string;
+  body: string;
+  createdAt: string;
+  propertyId: string;
+};
+
 type AdminContextValue = {
   data: AdminData;
   stats: AdminStats;
   pending: Property[];
+  notifications: AdminNotification[];
+  unreadCount: number;
+  seenIds: string[];
+  markRead: (id: string) => Promise<void>;
+  markAllRead: () => Promise<void>;
   loading: boolean;
   refreshing: boolean;
   error: string | null;
   refresh: () => Promise<void>;
   setStatus: (
     propertyId: string,
-    status: Extract<PropertyStatus, "approved" | "declined">,
+    status: Extract<PropertyStatus, "approved" | "declined" | "pending">,
     note?: string
   ) => Promise<void>;
   toggleFeatured: (propertyId: string, featured: boolean) => Promise<void>;
@@ -35,6 +50,7 @@ type AdminContextValue = {
 };
 
 const EMPTY: AdminData = { properties: [], profiles: [], payments: [] };
+const SEEN_KEY = "systio.admin.seen-notifications.v1";
 
 const AdminContext = createContext<AdminContextValue | null>(null);
 
@@ -44,6 +60,23 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [seen, setSeen] = useState<string[]>([]);
+
+  useEffect(() => {
+    AsyncStorage.getItem(SEEN_KEY)
+      .then((raw) => {
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) setSeen(parsed.map(String));
+        }
+      })
+      .catch(() => setSeen([]));
+  }, []);
+
+  const persistSeen = useCallback(async (next: string[]) => {
+    setSeen(next);
+    await AsyncStorage.setItem(SEEN_KEY, JSON.stringify(next));
+  }, []);
 
   const load = useCallback(
     async (silent = false) => {
@@ -73,7 +106,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   const setStatus = useCallback(
     async (
       propertyId: string,
-      status: Extract<PropertyStatus, "approved" | "declined">,
+      status: Extract<PropertyStatus, "approved" | "declined" | "pending">,
       note?: string
     ) => {
       await adminSetPropertyStatus(propertyId, status, note);
@@ -89,8 +122,8 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
             : property
         ),
       }));
-      refresh();
-      refreshProfile();
+      await refresh();
+      await refreshProfile();
     },
     [refresh, refreshProfile]
   );
@@ -150,6 +183,40 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     [data.properties]
   );
 
+  const notifications = useMemo<AdminNotification[]>(
+    () =>
+      data.properties
+        .filter((property) => property.status === "pending")
+        .map((property) => {
+          const updated = property.updated_at
+            ? new Date(property.updated_at).getTime() > new Date(property.created_at).getTime() + 1000
+            : false;
+          return {
+            id: `${updated ? "updated" : "pending"}-${property.id}`,
+            kind: updated ? ("updated" as const) : ("pending" as const),
+            title: updated ? "Seller edited a listing — needs re-approval" : "New listing awaiting review",
+            body: `${property.title} · ${property.owner_name}`,
+            createdAt: property.updated_at ?? property.created_at,
+            propertyId: property.id,
+          };
+        })
+        .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt)),
+    [data.properties]
+  );
+
+  const unreadCount = notifications.filter((item) => !seen.includes(item.id)).length;
+
+  const markRead = useCallback(
+    async (id: string) => {
+      await persistSeen(Array.from(new Set([...seen, id])));
+    },
+    [persistSeen, seen]
+  );
+
+  const markAllRead = useCallback(async () => {
+    await persistSeen(notifications.map((item) => item.id));
+  }, [notifications, persistSeen]);
+
   const profileById = useCallback(
     (id: string) => data.profiles.find((entry) => entry.id === id),
     [data.profiles]
@@ -160,6 +227,11 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       data,
       stats,
       pending,
+      notifications,
+      unreadCount,
+      seenIds: seen,
+      markRead,
+      markAllRead,
       loading,
       refreshing,
       error,
@@ -173,6 +245,11 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       data,
       stats,
       pending,
+      notifications,
+      unreadCount,
+      seen,
+      markRead,
+      markAllRead,
       loading,
       refreshing,
       error,

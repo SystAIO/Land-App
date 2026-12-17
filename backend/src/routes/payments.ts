@@ -28,6 +28,30 @@ router.post(
         .json({ error: 'Only owners and brokers can submit listings.' });
     }
 
+    // Payments disabled: submit the draft straight to admin review. The
+    // original free/Razorpay path below stays intact behind this flag.
+    if (!config.paymentsEnabled) {
+      const { rows } = await query<{ owner_id: string; status: string }>(
+        'SELECT owner_id, status FROM properties WHERE id = $1',
+        [req.params.id]
+      );
+      if (rows.length === 0) {
+        return res.status(404).json({ error: 'Property not found.' });
+      }
+      if (rows[0].owner_id !== req.user!.id) {
+        return res.status(403).json({ error: 'This property does not belong to you.' });
+      }
+      if (rows[0].status !== 'draft') {
+        return res.status(409).json({ error: 'This property has already been submitted.' });
+      }
+      await query(
+        `UPDATE properties SET status = 'pending', admin_note = NULL, updated_at = NOW()
+          WHERE id = $1`,
+        [req.params.id]
+      );
+      return res.json({ mode: 'no_payment', propertyId: req.params.id });
+    }
+
     const txResult = await withTransaction(async (client) => {
       const { rows: profileRows } = await client.query<{ free_listing_used: boolean }>(
         'SELECT free_listing_used FROM profiles WHERE id = $1 FOR UPDATE',

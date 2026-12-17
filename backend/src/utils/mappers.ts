@@ -31,6 +31,7 @@ export interface PropertyRow {
   boundary: unknown;
   images: unknown;
   nearby_landmarks: unknown;
+  front_feet: string | null;
   status: string;
   admin_note: string | null;
   is_featured: boolean | null;

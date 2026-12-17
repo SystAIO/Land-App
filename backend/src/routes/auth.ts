@@ -156,11 +156,12 @@ router.post(
       return res.status(401).json({ error: 'Invalid admin credentials' });
     }
     const profile = rows[0];
-    const token = signToken({ sub: profile.id, role: 'admin', phone: profile.phone });
-    return res.json({
-      token,
-      profile: publicProfile({ ...profile, role: 'admin' }),
-    });
+    // The role comes from the database row, never from the requested email.
+    if (profile.role !== 'admin') {
+      return res.status(403).json({ error: 'This account is not an admin account' });
+    }
+    const token = signToken({ sub: profile.id, role: profile.role, phone: profile.phone });
+    return res.json({ token, profile: publicProfile(profile) });
   })
 );
 
