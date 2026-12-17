@@ -12,7 +12,7 @@ import type { ProfileRow } from '../utils/mappers';
 import asyncHandler from '../utils/asyncHandler';
 
 const SELECT_PROFILE =
-  'id, phone, email, name, role, avatar_url, free_listing_used, onboarding_completed, phone_verified, created_at';
+  'id, phone, email, name, role, avatar_url, free_listing_used, onboarding_completed, phone_verified, is_blocked, blocked_reason, created_at';
 
 const router = Router();
 
@@ -110,6 +110,14 @@ router.post(
       }
     }
 
+    const { rows: existingUser } = await query<{ is_blocked: boolean }>(
+      'SELECT is_blocked FROM profiles WHERE phone = $1',
+      [local]
+    );
+    if (existingUser[0]?.is_blocked) {
+      return res.status(403).json({ error: 'This account has been blocked' });
+    }
+
     const profile = await withTransaction(async (client) => {
       const { rows } = await client.query<ProfileRow>(
         `SELECT ${SELECT_PROFILE} FROM profiles WHERE phone = $1 FOR UPDATE`,
@@ -156,6 +164,9 @@ router.post(
       return res.status(401).json({ error: 'Invalid admin credentials' });
     }
     const profile = rows[0];
+    if (profile.is_blocked) {
+      return res.status(403).json({ error: 'This account has been blocked' });
+    }
     // The role comes from the database row, never from the requested email.
     if (profile.role !== 'admin') {
       return res.status(403).json({ error: 'This account is not an admin account' });

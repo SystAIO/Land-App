@@ -12,25 +12,40 @@ export interface AuthedRequest extends Request {
   };
 }
 
-export function authMiddleware(
-  req: AuthedRequest,
-  res: Response,
-  next: NextFunction
-): void {
-  try {
+export const authMiddleware = asyncHandler(
+  async (req: Request, res: Response, next: NextFunction) => {
     const header = req.headers?.authorization;
     const token = header && header.split(' ')[1];
     if (!token) {
       res.status(401).json({ error: 'Access token required' });
       return;
     }
-    const payload = verifyToken(token);
-    req.user = { id: payload.sub, role: payload.role, phone: payload.phone };
-    next();
-  } catch {
-    res.status(401).json({ error: 'Invalid or expired token' });
+    try {
+      const payload = verifyToken(token);
+      // Blocked accounts lose API access immediately, even with a valid token.
+      const { rows } = await query<{ is_blocked: boolean }>(
+        'SELECT is_blocked FROM profiles WHERE id = $1',
+        [payload.sub]
+      );
+      if (rows.length === 0) {
+        res.status(401).json({ error: 'Account not found' });
+        return;
+      }
+      if (rows[0].is_blocked) {
+        res.status(403).json({ error: 'This account has been blocked' });
+        return;
+      }
+      (req as AuthedRequest).user = {
+        id: payload.sub,
+        role: payload.role,
+        phone: payload.phone,
+      };
+      next();
+    } catch {
+      res.status(401).json({ error: 'Invalid or expired token' });
+    }
   }
-}
+);
 
 /**
  * Admin rights are read from the database, not from the token's role claim.

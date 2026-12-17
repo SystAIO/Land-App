@@ -18,6 +18,8 @@ import {
   demoGetAllProfiles,
   demoGetCities,
   demoGetCurrentProfile,
+  demoRemoveUser,
+  demoSetUserBlocked,
   demoGetFavorites,
   demoGetPayments,
   demoGetProperties,
@@ -43,6 +45,8 @@ const mapProfile = (row: Record<string, unknown>): Profile => ({
   created_at: (row.created_at as string) ?? new Date().toISOString(),
   onboarding_completed: Boolean(row.onboarding_completed),
   phone_verified: Boolean(row.phone_verified),
+  is_blocked: Boolean(row.is_blocked),
+  blocked_reason: (row.blocked_reason as string | null) ?? null,
 });
 
 const mapProperty = (row: Record<string, unknown>): Property => {
@@ -569,6 +573,29 @@ export async function adminToggleFeatured(
     method: "POST",
     body: { featured },
   });
+}
+
+export async function adminBlockUser(
+  userId: string,
+  blocked: boolean,
+  reason?: string
+): Promise<void> {
+  if (DEMO_MODE) {
+    await demoSetUserBlocked(userId, blocked, reason);
+    return;
+  }
+  await apiFetch(`/admin/users/${userId}/block`, {
+    method: "POST",
+    body: { blocked, reason: reason ?? null },
+  });
+}
+
+export async function adminRemoveUser(userId: string): Promise<void> {
+  if (DEMO_MODE) {
+    await demoRemoveUser(userId);
+    return;
+  }
+  await apiFetch(`/admin/users/${userId}`, { method: "DELETE" });
 }
 
 export async function adminUpdateUserRole(userId: string, role: UserRole): Promise<void> {

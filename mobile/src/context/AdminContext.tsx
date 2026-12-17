@@ -11,7 +11,9 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useAuth } from "./AuthContext";
 import type { AdminData, AdminStats, Profile, Property, PropertyStatus } from "../types";
 import {
+  adminBlockUser,
   adminDeleteProperty,
+  adminRemoveUser,
   adminSetPropertyStatus,
   adminToggleFeatured,
   fetchAdminData,
@@ -46,6 +48,8 @@ type AdminContextValue = {
   ) => Promise<void>;
   toggleFeatured: (propertyId: string, featured: boolean) => Promise<void>;
   removeProperty: (propertyId: string) => Promise<void>;
+  blockUser: (userId: string, blocked: boolean, reason?: string) => Promise<void>;
+  removeUser: (userId: string) => Promise<void>;
   profileById: (id: string) => Profile | undefined;
 };
 
@@ -152,6 +156,39 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const blockUser = useCallback(
+    async (userId: string, blocked: boolean, reason?: string) => {
+      await adminBlockUser(userId, blocked, reason);
+      setData((current) => ({
+        ...current,
+        profiles: current.profiles.map((profile) =>
+          profile.id === userId
+            ? {
+                ...profile,
+                is_blocked: blocked,
+                blocked_reason: blocked ? reason ?? null : null,
+              }
+            : profile
+        ),
+      }));
+      await refresh();
+    },
+    [refresh]
+  );
+
+  const removeUser = useCallback(
+    async (userId: string) => {
+      await adminRemoveUser(userId);
+      setData((current) => ({
+        ...current,
+        profiles: current.profiles.filter((profile) => profile.id !== userId),
+        properties: current.properties.filter((property) => property.owner_id !== userId),
+      }));
+      await refresh();
+    },
+    [refresh]
+  );
+
   const stats = useMemo<AdminStats>(() => {
     const approved = data.properties.filter((property) => property.status === "approved").length;
     const pending = data.properties.filter((property) => property.status === "pending").length;
@@ -239,6 +276,8 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       setStatus,
       toggleFeatured,
       removeProperty,
+      blockUser,
+      removeUser,
       profileById,
     }),
     [
@@ -257,6 +296,8 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       setStatus,
       toggleFeatured,
       removeProperty,
+      blockUser,
+      removeUser,
       profileById,
     ]
   );

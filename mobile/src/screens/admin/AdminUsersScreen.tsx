@@ -13,14 +13,15 @@ import type { CompositeScreenProps } from "@react-navigation/native";
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import {
+  Ban,
   BadgeCheck,
   ChevronDown,
   ChevronRight,
   ChevronUp,
-  IndianRupee,
   Mail,
   Phone,
   Sparkles,
+  Trash2,
   UserRound,
   Users,
 } from "lucide-react-native";
@@ -51,7 +52,8 @@ type Props = CompositeScreenProps<
 type RoleFilter = "all" | "owner" | "broker" | "browse";
 
 export function AdminUsersScreen({ navigation }: Props) {
-  const { data, stats, refreshing, refresh, error, unreadCount } = useAdmin();
+  const { data, stats, refreshing, refresh, error, unreadCount, blockUser, removeUser } =
+    useAdmin();
   const { profile } = useAuth();
   const { showToast } = useToast();
   const [search, setSearch] = useState("");
@@ -132,6 +134,62 @@ export function AdminUsersScreen({ navigation }: Props) {
       return;
     }
     await apply();
+  };
+
+  const toggleBlock = (user: Profile) => {
+    if (user.id === profile?.id) return;
+    const blocking = !user.is_blocked;
+    Alert.alert(
+      blocking ? "Block this user?" : "Unblock this user?",
+      blocking
+        ? `${user.name || "This user"} will not be able to sign in or use any API until unblocked.`
+        : `${user.name || "This user"} will regain access immediately.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: blocking ? "Block" : "Unblock",
+          style: blocking ? "destructive" : "default",
+          onPress: async () => {
+            try {
+              await blockUser(user.id, blocking, blocking ? "Blocked by admin" : undefined);
+              showToast(blocking ? "User blocked." : "User unblocked.", "success");
+            } catch (error) {
+              showToast(
+                error instanceof Error ? error.message : "Could not update this user.",
+                "error"
+              );
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const confirmRemove = (user: Profile) => {
+    if (user.id === profile?.id) return;
+    Alert.alert(
+      "Remove this user?",
+      `“${user.name || "This user"}”, their listings and their own payment records will be deleted permanently.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Remove",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await removeUser(user.id);
+              setExpandedId(null);
+              showToast("User removed.", "success");
+            } catch (error) {
+              showToast(
+                error instanceof Error ? error.message : "Could not remove this user.",
+                "error"
+              );
+            }
+          },
+        },
+      ]
+    );
   };
 
   return (
@@ -237,14 +295,12 @@ export function AdminUsersScreen({ navigation }: Props) {
           <View style={styles.list}>
             {filtered.map((user) => {
               const listings = propertiesByOwner.get(user.id) ?? [];
-              const spend = spendByUser.get(user.id) ?? 0;
               const expanded = expandedId === user.id;
               return (
                 <UserCard
                   key={user.id}
                   user={user}
                   listings={listings}
-                  spend={spend}
                   expanded={expanded}
                   onToggle={() => setExpandedId(expanded ? null : user.id)}
                   onOpenProperty={(id) =>
@@ -253,6 +309,8 @@ export function AdminUsersScreen({ navigation }: Props) {
                   currentUserId={profile?.id ?? null}
                   adminCount={adminCount}
                   onRoleChange={changeRole}
+                  onBlock={() => toggleBlock(user)}
+                  onRemove={() => confirmRemove(user)}
                 />
               );
             })}
@@ -286,23 +344,25 @@ export function AdminUsersScreen({ navigation }: Props) {
 function UserCard({
   user,
   listings,
-  spend,
   expanded,
   onToggle,
   onOpenProperty,
   currentUserId,
   adminCount,
   onRoleChange,
+  onBlock,
+  onRemove,
 }: {
   user: Profile;
   listings: Property[];
-  spend: number;
   expanded: boolean;
   onToggle: () => void;
   onOpenProperty: (id: string) => void;
   currentUserId: string | null;
   adminCount: number;
   onRoleChange: (userId: string, role: UserRole) => Promise<void>;
+  onBlock: () => void;
+  onRemove: () => void;
 }) {
   const [roleBusy, setRoleBusy] = useState(false);
   const approved = listings.filter((property) => property.status === "approved").length;
@@ -342,6 +402,7 @@ function UserCard({
                 user.role === "broker" ? "danger" : user.role === "browse" ? "info" : "success"
               }
             />
+            {user.is_blocked ? <AdminPill label="BLOCKED" tone="danger" /> : null}
           </View>
           <Text style={styles.userMeta}>
             {phone ?? "No phone"} · joined {formatDate(user.created_at)}
@@ -359,14 +420,6 @@ function UserCard({
                 <Text style={styles.userStatDot}>·</Text>
                 <Text style={[styles.userStat, { color: colors.goldDeep }]}>
                   <Text style={styles.userStatStrong}>{pending}</Text> pending
-                </Text>
-              </>
-            ) : null}
-            {spend > 0 ? (
-              <>
-                <Text style={styles.userStatDot}>·</Text>
-                <Text style={styles.userStat}>
-                  <Text style={styles.userStatStrong}>₹{spend}</Text> paid
                 </Text>
               </>
             ) : null}
@@ -441,10 +494,26 @@ function UserCard({
               <Text style={styles.contactText}>Email</Text>
             </Pressable>
             <View style={styles.contactSpacer} />
-            <View style={styles.spendPill}>
-              <IndianRupee size={10} color={colors.muted} />
-              <Text style={styles.spendText}>{spend} listing fees</Text>
-            </View>
+            <Pressable
+              onPress={onBlock}
+              disabled={isSelf || isLastAdmin}
+              style={[styles.contactButton, user.is_blocked && styles.unblockButton]}
+              accessibilityRole="button"
+              accessibilityLabel={user.is_blocked ? `Unblock ${user.name}` : `Block ${user.name}`}
+            >
+              <Ban size={13} color={user.is_blocked ? colors.success : colors.danger} />
+              <Text style={styles.contactText}>{user.is_blocked ? "Unblock" : "Block"}</Text>
+            </Pressable>
+            <Pressable
+              onPress={onRemove}
+              disabled={isSelf || isLastAdmin}
+              style={[styles.contactButton, styles.removeButton]}
+              accessibilityRole="button"
+              accessibilityLabel={`Remove ${user.name}`}
+            >
+              <Trash2 size={13} color={colors.danger} />
+              <Text style={[styles.contactText, { color: colors.danger }]}>Remove</Text>
+            </Pressable>
           </View>
 
           <Text style={styles.listingsLabel}>
@@ -729,6 +798,12 @@ const styles = StyleSheet.create({
     fontSize: 8.5,
     fontWeight: "800",
     color: colors.body,
+  },
+  unblockButton: {
+    backgroundColor: colors.successSoft,
+  },
+  removeButton: {
+    backgroundColor: colors.dangerSoft,
   },
   contactSpacer: {
     flex: 1,

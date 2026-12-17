@@ -494,4 +494,77 @@ test('seller -> admin -> buyer flow (test data only)', async (t) => {
       'declined listing must not add a city'
     );
   });
+
+  await t.test('user moderation: block revokes access, unblock restores, remove deletes account', async () => {
+    const block = await api(`/admin/users/${seller.id}/block`, {
+      method: 'POST',
+      token: adminToken,
+      body: { blocked: true, reason: 'QA test block' },
+    });
+    assert.equal(block.status, 200, JSON.stringify(block.body));
+
+    const blockedAccess = await api('/listings/my', { token: seller.token });
+    assert.equal(blockedAccess.status, 403, 'blocked user cannot use the API');
+    const blockedOtp = await api('/auth/request-otp', {
+      method: 'POST',
+      body: { phone: '9876543210' },
+      token: null,
+    });
+    assert.equal(blockedOtp.status, 200);
+    const blockedVerify = await api('/auth/verify-otp', {
+      method: 'POST',
+      body: { phone: '9876543210', otp: TEST_OTP, requestId: blockedOtp.body.requestId },
+      token: null,
+    });
+    assert.equal(blockedVerify.status, 403, 'blocked user cannot sign in');
+
+    const adminId = jwt.decode(adminToken).sub;
+    const selfBlock = await api(`/admin/users/${adminId}/block`, {
+      method: 'POST',
+      token: adminToken,
+      body: { blocked: true },
+    });
+    assert.equal(selfBlock.status, 400);
+    assert.match(selfBlock.body.error, /own account/);
+
+    const unblock = await api(`/admin/users/${seller.id}/block`, {
+      method: 'POST',
+      token: adminToken,
+      body: { blocked: false },
+    });
+    assert.equal(unblock.status, 200, JSON.stringify(unblock.body));
+    const restored = await api('/listings/my', { token: seller.token });
+    assert.equal(restored.status, 200, 'unblocked user regains access');
+
+    const unauthorizedBlock = await api(`/admin/users/${seller.id}/block`, {
+      method: 'POST',
+      token: seller.token,
+      body: { blocked: true },
+    });
+    assert.equal(unauthorizedBlock.status, 403, 'normal user cannot block');
+    const unauthorizedRemove = await api(`/admin/users/${seller.id}`, {
+      method: 'DELETE',
+      token: seller.token,
+    });
+    assert.equal(unauthorizedRemove.status, 403, 'normal user cannot remove');
+
+    // Remove a throwaway user with a listing.
+    const victim = await signInSeller('9123456789');
+    const victimListing = await api('/listings', {
+      method: 'POST',
+      token: victim.token,
+      body: { ...LISTING, title: 'QA user to be removed' },
+    });
+    const victimId = victimListing.body.id;
+    const removed = await api(`/admin/users/${victim.id}`, {
+      method: 'DELETE',
+      token: adminToken,
+    });
+    assert.equal(removed.status, 200, JSON.stringify(removed.body));
+    const adminAfter = await api('/admin/data', { token: adminToken });
+    assert.equal(adminAfter.body.profiles.some((p) => p.id === victim.id), false);
+    assert.equal(adminAfter.body.properties.some((p) => p.id === victimId), false);
+    const publicAfter = await api('/listings');
+    assert.equal(publicAfter.body.some((p) => p.id === victimId), false);
+  });
 });

@@ -8,6 +8,8 @@ export interface ProfileRow {
   free_listing_used: boolean | null;
   onboarding_completed: boolean | null;
   phone_verified: boolean | null;
+  is_blocked: boolean | null;
+  blocked_reason: string | null;
   created_at: string;
 }
 
@@ -72,6 +74,8 @@ export function publicProfile(row: ProfileRow) {
     free_listing_used: row.free_listing_used ?? false,
     onboarding_completed: row.onboarding_completed ?? false,
     phone_verified: row.phone_verified ?? false,
+    is_blocked: row.is_blocked ?? false,
+    blocked_reason: row.blocked_reason ?? null,
     created_at: row.created_at,
   };
 }

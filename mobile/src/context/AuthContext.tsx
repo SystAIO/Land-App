@@ -64,6 +64,8 @@ function mapProfile(row: Record<string, unknown>): Profile {
     created_at: (row.created_at as string) ?? new Date().toISOString(),
     onboarding_completed: Boolean(row.onboarding_completed),
     phone_verified: Boolean(row.phone_verified),
+    is_blocked: Boolean(row.is_blocked),
+    blocked_reason: (row.blocked_reason as string | null) ?? null,
   };
 }
 

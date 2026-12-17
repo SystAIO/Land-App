@@ -6,7 +6,7 @@ import {
   cityDisplayName,
   cityNameKey,
 } from '../config/constants';
-import { query } from '../db/pool';
+import { query, withTransaction } from '../db/pool';
 import type { AuthedRequest } from '../middleware/auth';
 import { authMiddleware, adminMiddleware } from '../middleware/auth';
 import { publicProfile, publicProperty, mapPayment, LISTING_SQL } from '../utils/mappers';
@@ -24,7 +24,7 @@ router.get(
   asyncHandler(async (_req, res) => {
     const [profiles, properties, payments] = await Promise.all([
       query<ProfileRow>(
-        'SELECT id, phone, email, name, role, avatar_url, free_listing_used, onboarding_completed, phone_verified, created_at FROM profiles ORDER BY created_at DESC'
+        'SELECT id, phone, email, name, role, avatar_url, free_listing_used, onboarding_completed, phone_verified, is_blocked, blocked_reason, created_at FROM profiles ORDER BY created_at DESC'
       ),
       query<PropertyRow>(`${LISTING_SQL} ORDER BY p.created_at DESC`),
       query<PaymentRow>(
@@ -189,6 +189,79 @@ router.put(
     );
     if (rowCount === 0) return res.status(404).json({ error: 'User not found.' });
     return res.json({ message: `Role updated to ${role}.` });
+  })
+);
+
+// POST /admin/users/:id/block { blocked: boolean, reason? }
+router.post(
+  '/users/:id/block',
+  asyncHandler(async (req: AuthedRequest, res) => {
+    if (!isValidUuid(req.params.id)) {
+      return res.status(400).json({ error: 'Invalid user id' });
+    }
+    if (req.params.id === req.user!.id) {
+      return res.status(400).json({ error: 'You cannot block your own account.' });
+    }
+    const { blocked, reason } = (req.body ?? {}) as { blocked?: unknown; reason?: unknown };
+    if (typeof blocked !== 'boolean') {
+      return res.status(400).json({ error: 'blocked must be a boolean' });
+    }
+    const { rows: targetRows } = await query<{ role: string }>(
+      'SELECT role FROM profiles WHERE id = $1',
+      [req.params.id]
+    );
+    if (targetRows.length === 0) return res.status(404).json({ error: 'User not found.' });
+    if (blocked && targetRows[0].role === 'admin') {
+      const { rows: admins } = await query<{ count: string }>(
+        "SELECT count(*)::text AS count FROM profiles WHERE role = 'admin' AND is_blocked = false"
+      );
+      if (Number(admins[0]?.count ?? 0) <= 1) {
+        return res.status(400).json({ error: 'The last active admin cannot be blocked.' });
+      }
+    }
+    const { rowCount } = await query(
+      `UPDATE profiles
+         SET is_blocked = $1,
+             blocked_reason = CASE WHEN $1 THEN left(trim($2), 300) ELSE NULL END,
+             updated_at = NOW()
+       WHERE id = $3`,
+      [blocked, typeof reason === 'string' ? reason : null, req.params.id]
+    );
+    if (rowCount === 0) return res.status(404).json({ error: 'User not found.' });
+    return res.json({ message: blocked ? 'User blocked.' : 'User unblocked.' });
+  })
+);
+
+// DELETE /admin/users/:id — remove the account, its listings and its own payments.
+router.delete(
+  '/users/:id',
+  asyncHandler(async (req: AuthedRequest, res) => {
+    if (!isValidUuid(req.params.id)) {
+      return res.status(400).json({ error: 'Invalid user id' });
+    }
+    if (req.params.id === req.user!.id) {
+      return res.status(400).json({ error: 'You cannot remove your own account.' });
+    }
+    const { rows: targetRows } = await query<{ role: string }>(
+      'SELECT role FROM profiles WHERE id = $1',
+      [req.params.id]
+    );
+    if (targetRows.length === 0) return res.status(404).json({ error: 'User not found.' });
+    if (targetRows[0].role === 'admin') {
+      const { rows: admins } = await query<{ count: string }>(
+        "SELECT count(*)::text AS count FROM profiles WHERE role = 'admin' AND is_blocked = false"
+      );
+      if (Number(admins[0]?.count ?? 0) <= 1) {
+        return res.status(400).json({ error: 'The last active admin cannot be removed.' });
+      }
+    }
+    await withTransaction(async (client) => {
+      // Payments have ON DELETE RESTRICT on user_id; clear this user's receipts
+      // first. Other users' receipts keep their row (property link becomes NULL).
+      await client.query('DELETE FROM payments WHERE user_id = $1', [req.params.id]);
+      await client.query('DELETE FROM profiles WHERE id = $1', [req.params.id]);
+    });
+    return res.json({ ok: true });
   })
 );
 

@@ -15,6 +15,8 @@ const KEYS = {
   adminSession: "systio.demo.admin-session.v1",
   roles: "systio.demo.roles.v1",
   cities: "systio.demo.cities.v1",
+  blocks: "systio.demo.blocks.v1",
+  removed: "systio.demo.removed.v1",
 } as const;
 
 export const DEMO_ADMIN_PROFILE: Profile = {
@@ -101,11 +103,24 @@ async function demoSetAccounts(accounts: Profile[]): Promise<void> {
 export async function demoGetAllProfiles(): Promise<Profile[]> {
   const accounts = await demoGetAccounts();
   const overrides = await readJson<Record<string, UserRole>>(KEYS.roles, {});
+  const blocks = await readJson<Record<string, { blocked: boolean; reason?: string }>>(
+    KEYS.blocks,
+    {}
+  );
+  const removed = await readJson<string[]>(KEYS.removed, []);
   const seen = new Set<string>();
   return [...SEED_OWNER_PROFILES, ...accounts]
-    .map((profile) =>
-      overrides[profile.id] ? { ...profile, role: overrides[profile.id] } : profile
-    )
+    .filter((profile) => !removed.includes(profile.id))
+    .map((profile) => ({
+      ...profile,
+      ...(overrides[profile.id] ? { role: overrides[profile.id] } : {}),
+      ...(blocks[profile.id]
+        ? {
+            is_blocked: blocks[profile.id].blocked,
+            blocked_reason: blocks[profile.id].reason ?? null,
+          }
+        : {}),
+    }))
     .filter((profile) => {
       if (seen.has(profile.id)) return false;
       seen.add(profile.id);
@@ -142,6 +157,29 @@ export async function demoSetUserRole(userId: string, role: UserRole): Promise<v
   await writeJson(KEYS.roles, overrides);
 }
 
+export async function demoSetUserBlocked(
+  userId: string,
+  blocked: boolean,
+  reason?: string
+): Promise<void> {
+  const blocks = await readJson<Record<string, { blocked: boolean; reason?: string }>>(
+    KEYS.blocks,
+    {}
+  );
+  if (blocked) blocks[userId] = { blocked: true, reason };
+  else delete blocks[userId];
+  await writeJson(KEYS.blocks, blocks);
+}
+
+export async function demoRemoveUser(userId: string): Promise<void> {
+  const accounts = await demoGetAccounts();
+  await demoSetAccounts(accounts.filter((profile) => profile.id !== userId));
+  const removed = await readJson<string[]>(KEYS.removed, []);
+  await writeJson(KEYS.removed, [...new Set([...removed, userId])]);
+  const properties = await demoGetProperties();
+  await demoSetProperties(properties.filter((property) => property.owner_id !== userId));
+}
+
 export async function demoGetCurrentProfile(): Promise<Profile | null> {
   const isAdmin = await AsyncStorage.getItem(KEYS.adminSession);
   if (isAdmin === "true") return DEMO_ADMIN_PROFILE;
@@ -149,7 +187,10 @@ export async function demoGetCurrentProfile(): Promise<Profile | null> {
   const sessionId = await AsyncStorage.getItem(KEYS.session);
   if (!sessionId) return null;
   const accounts = await demoGetAccounts();
-  return accounts.find((profile) => profile.id === sessionId) ?? null;
+  const blocks = await readJson<Record<string, { blocked: boolean }>>(KEYS.blocks, {});
+  const profile = accounts.find((entry) => entry.id === sessionId) ?? null;
+  if (!profile || blocks[profile.id]?.blocked) return null;
+  return profile;
 }
 
 export async function demoFindProfileByPhone(phone: string): Promise<Profile | null> {

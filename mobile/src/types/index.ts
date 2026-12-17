@@ -14,6 +14,8 @@ export type Profile = {
   created_at: string;
   onboarding_completed?: boolean;
   phone_verified?: boolean;
+  is_blocked?: boolean;
+  blocked_reason?: string | null;
 };
 
 export type ListingType = "sale" | "rent";
