@@ -39,6 +39,23 @@ for (const p of dhanbad) {
   if (p.status !== 'approved') throw new Error(`Not approved: ${p.id}`);
 }
 
+const geo = loadTs(path.join(root, 'utils', 'geo.ts'));
+const marker = geo.markerCoordinate({
+  latitude: 23.3700501,
+  longitude: 85.3250387,
+  boundary: [
+    { latitude: 23.3683546, longitude: 85.3229070 },
+    { latitude: 23.3684995, longitude: 85.3234247 },
+    { latitude: 23.3681967, longitude: 85.3234438 },
+  ],
+});
+if (!(marker.latitude > 23.368 && marker.latitude < 23.369)) {
+  throw new Error(`Marker not centred on boundary: ${marker.latitude}`);
+}
+if (!(marker.longitude > 85.322 && marker.longitude < 85.324)) {
+  throw new Error(`Marker not centred on boundary: ${marker.longitude}`);
+}
+
 console.log(
-  `OK — Dhanbad first; ${dhanbad.length} marked Dhanbad listings covering ${expected.join(', ')}`
+  `OK — Dhanbad first; ${dhanbad.length} marked Dhanbad listings covering ${expected.join(', ')}; marker follows boundary centroid`
 );

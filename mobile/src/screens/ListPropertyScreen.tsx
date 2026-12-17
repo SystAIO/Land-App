@@ -77,6 +77,7 @@ import {
   type PropertyDraftInput,
 } from "../services/api";
 import { formatArea, formatPrice } from "../utils/format";
+import { boundaryCentroid } from "../utils/geo";
 
 type Props = NativeStackScreenProps<RootStackParamList, "ListProperty">;
 
@@ -544,6 +545,12 @@ export function ListPropertyScreen({ navigation, route }: Props) {
 
   const buildInput = (): PropertyDraftInput => {
     const rawYoutube = form.youtubeUrl.trim();
+    const boundary = form.boundary.length >= 3 ? form.boundary : [];
+    // A drawn plot is the source of truth: keep the pin inside the boundary.
+    const pin = boundaryCentroid(boundary) ?? {
+      latitude: form.latitude ?? defaultCenter.latitude,
+      longitude: form.longitude ?? defaultCenter.longitude,
+    };
     return {
       title: form.title.trim(),
       description: form.description.trim(),
@@ -557,9 +564,9 @@ export function ListPropertyScreen({ navigation, route }: Props) {
       city: form.city.trim(),
       state: form.state.trim(),
       pincode: form.pincode.trim(),
-      latitude: form.latitude ?? defaultCenter.latitude,
-      longitude: form.longitude ?? defaultCenter.longitude,
-      boundary: form.boundary.length >= 3 ? form.boundary : [],
+      latitude: pin.latitude,
+      longitude: pin.longitude,
+      boundary,
       boundary_details: form.boundaryDetails
         .map((detail) => ({ label: detail.label.trim(), value: detail.value.trim() }))
         .filter((detail) => detail.label && detail.value),
@@ -1235,8 +1242,12 @@ export function ListPropertyScreen({ navigation, route }: Props) {
               >
                 {form.latitude !== null && form.longitude !== null ? (
                   <MiniMap
-                    latitude={form.latitude}
-                    longitude={form.longitude}
+                    latitude={
+                      boundaryCentroid(form.boundary)?.latitude ?? form.latitude
+                    }
+                    longitude={
+                      boundaryCentroid(form.boundary)?.longitude ?? form.longitude
+                    }
                     boundary={form.boundary}
                   />
                 ) : null}

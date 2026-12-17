@@ -249,6 +249,16 @@ export function LocationPicker({
     [reverseGeocode]
   );
 
+  const enterBoundaryMode = useCallback(() => {
+    setMode("boundary");
+    if (hasPin) {
+      mapRef.current?.animateToRegion(
+        { latitude: latitude as number, longitude: longitude as number, latitudeDelta: 0.012, longitudeDelta: 0.012 },
+        300
+      );
+    }
+  }, [hasPin, latitude, longitude]);
+
   const mapTapped = useCallback(
     (lat: number, lng: number) => {
       if (mode === "boundary") {
@@ -496,7 +506,7 @@ export function LocationPicker({
             </Text>
           </Pressable>
           <Pressable
-            onPress={() => setMode("boundary")}
+            onPress={enterBoundaryMode}
             style={[styles.modeButton, mode === "boundary" && styles.modeButtonActive]}
             accessibilityRole="button"
             accessibilityLabel="Draw plot boundary"

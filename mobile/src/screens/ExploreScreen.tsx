@@ -39,6 +39,7 @@ import { useListings } from "../context/ListingsContext";
 import type { RootStackParamList, TabParamList } from "../navigation/types";
 import type { Property, PropertyType } from "../types";
 import { formatArea, formatPrice, formatShortPrice } from "../utils/format";
+import { markerCoordinate } from "../utils/geo";
 
 type Props = CompositeScreenProps<
   BottomTabScreenProps<TabParamList, "Explore">,
@@ -409,10 +410,7 @@ export function ExploreScreen({ navigation, route }: Props) {
               return (
                 <Marker
                   key={property.id}
-                  coordinate={{
-                    latitude: property.latitude,
-                    longitude: property.longitude,
-                  }}
+                  coordinate={markerCoordinate(property)}
                   onPress={() => {
                     setSelectedId(property.id);
                     navigation.navigate("PropertyDetail", { id: property.id });

@@ -12,6 +12,7 @@ import MapView, { Marker, Polygon, Polyline } from "react-native-maps";
 import { ExternalLink, Satellite } from "lucide-react-native";
 
 import { colors, radii, shadow, spacing } from "../constants/theme";
+import { markerCoordinate } from "../utils/geo";
 import type { Property } from "../types";
 
 export function PropertyMap({
@@ -27,15 +28,15 @@ export function PropertyMap({
 }) {
   const [mapType, setMapType] = useState<"standard" | "satellite">("standard");
 
-  const region = useMemo(
-    () => ({
-      latitude: property.latitude,
-      longitude: property.longitude,
+  const region = useMemo(() => {
+    const center = markerCoordinate(property);
+    return {
+      latitude: center.latitude,
+      longitude: center.longitude,
       latitudeDelta: property.boundary.length >= 3 ? 0.007 : 0.012,
       longitudeDelta: property.boundary.length >= 3 ? 0.007 : 0.012,
-    }),
-    [property.boundary.length, property.latitude, property.longitude]
-  );
+    };
+  }, [property.boundary, property.latitude, property.longitude]);
 
   const openInMaps = () => {
     const label = encodeURIComponent(property.title);
@@ -83,10 +84,7 @@ provider={MAP_PROVIDER}
           />
         ) : null}
         <Marker
-          coordinate={{
-            latitude: property.latitude,
-            longitude: property.longitude,
-          }}
+          coordinate={markerCoordinate(property)}
           title={property.title}
           description={`${property.locality}, ${property.city}`}
         />
