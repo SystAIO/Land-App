@@ -336,8 +336,11 @@ export function ListPropertyScreen({ navigation, route }: Props) {
 
   function validateLocation() {
     const next: FormErrors = {};
-    if (form.latitude === null || form.longitude === null) {
-      next.location = "Tap the map to pin the property’s exact location.";
+    if (
+      (form.latitude === null || form.longitude === null) &&
+      form.boundary.length < 3
+    ) {
+      next.location = "Tap the map to pin the property or draw its boundary.";
     }
     if (!form.address.trim()) next.address = "Enter the building, street or village.";
     if (!form.locality.trim()) next.locality = "Enter the locality or area name.";
@@ -541,6 +544,19 @@ export function ListPropertyScreen({ navigation, route }: Props) {
       return next;
     });
     clearError("location");
+  };
+
+  const handlePlaceInfo = (place: PickedPlace) => {
+    setForm((current) => {
+      const next: PropertyForm = { ...current };
+      if (place.address?.trim()) next.address = place.address.trim();
+      if (place.locality?.trim()) next.locality = place.locality.trim();
+      if (place.city?.trim()) next.city = place.city.trim();
+      if (place.state?.trim()) next.state = place.state.trim();
+      const pincode = place.pincode?.replace(/\D/g, "").slice(0, 6);
+      if (pincode) next.pincode = pincode;
+      return next;
+    });
   };
 
   const buildInput = (): PropertyDraftInput => {
@@ -959,6 +975,7 @@ export function ListPropertyScreen({ navigation, route }: Props) {
                 boundary={form.boundary}
                 defaultCenter={defaultCenter}
                 onPinChange={handlePinChange}
+                onAddressFound={handlePlaceInfo}
                 onBoundaryChange={(points) => setField("boundary", points)}
               />
               <View style={styles.landmarkSection}>
