@@ -567,4 +567,15 @@ test('seller -> admin -> buyer flow (test data only)', async (t) => {
     const publicAfter = await api('/listings');
     assert.equal(publicAfter.body.some((p) => p.id === victimId), false);
   });
+
+  await t.test('OTP requests are no longer rate limited', async () => {
+    for (let i = 0; i < 15; i += 1) {
+      const res = await api('/auth/request-otp', {
+        method: 'POST',
+        body: { phone: '9988776655' },
+        token: null,
+      });
+      assert.equal(res.status, 200, `request #${i + 1} should succeed: ${JSON.stringify(res.body)}`);
+    }
+  });
 });
