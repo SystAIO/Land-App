@@ -32,7 +32,6 @@ import {
   MapPinned,
   Pencil,
   Plus,
-  Ruler,
   ShieldCheck,
   Sparkles,
   Sprout,
@@ -97,7 +96,9 @@ type PropertyForm = {
   latitude: number | null;
   longitude: number | null;
   boundary: LatLng[];
+  /** Legacy rows are kept for editing old listings; new listings use frontFeet only. */
   boundaryDetails: BoundaryDetail[];
+  frontFeet: string;
   images: PropertyImage[];
   youtubeUrl: string;
   nearby: NearbyLandmark[];
@@ -155,6 +156,7 @@ function defaultForm(): PropertyForm {
     longitude: null,
     boundary: [],
     boundaryDetails: [],
+    frontFeet: "",
     images: [],
     youtubeUrl: "",
     nearby: [],
@@ -186,9 +188,11 @@ function propertyToForm(property: Property): PropertyForm {
     boundary: property.boundary,
     boundaryDetails: property.boundary_details?.length
       ? property.boundary_details.map((detail) => ({ ...detail }))
-      : property.front_feet
-        ? [{ label: "Front", value: property.front_feet }]
-        : [],
+      : [],
+    frontFeet:
+      property.front_feet ??
+      frontFeetFromDetails(property.boundary_details ?? []) ??
+      "",
     images: property.images.map((uri) => ({ id: uri, uri })),
     youtubeUrl: property.youtube_url ?? "",
     nearby: property.nearby_landmarks.map((landmark) => ({ ...landmark })),
@@ -488,33 +492,6 @@ export function ListPropertyScreen({ navigation, route }: Props) {
     }));
   };
 
-  const addBoundaryDetail = () => {
-    if (form.boundaryDetails.length >= 6) {
-      showToast("You can add up to 6 boundary details.", "info");
-      return;
-    }
-    setForm((current) => ({
-      ...current,
-      boundaryDetails: [...current.boundaryDetails, { label: "", value: "" }],
-    }));
-  };
-
-  const updateBoundaryDetail = (index: number, patch: Partial<BoundaryDetail>) => {
-    setForm((current) => ({
-      ...current,
-      boundaryDetails: current.boundaryDetails.map((detail, detailIndex) =>
-        detailIndex === index ? { ...detail, ...patch } : detail
-      ),
-    }));
-  };
-
-  const removeBoundaryDetail = (index: number) => {
-    setForm((current) => ({
-      ...current,
-      boundaryDetails: current.boundaryDetails.filter((_, detailIndex) => detailIndex !== index),
-    }));
-  };
-
   const addLandmark = () => {
     if (form.nearby.length >= 5) {
       showToast("You can add up to 5 nearby landmarks.", "info");
@@ -586,7 +563,7 @@ export function ListPropertyScreen({ navigation, route }: Props) {
       boundary_details: form.boundaryDetails
         .map((detail) => ({ label: detail.label.trim(), value: detail.value.trim() }))
         .filter((detail) => detail.label && detail.value),
-      front_feet: frontFeetFromDetails(form.boundaryDetails),
+      front_feet: form.frontFeet.trim() || null,
       images: form.images,
       youtube_url: rawYoutube
         ? /^https?:\/\//i.test(rawYoutube)
@@ -982,67 +959,19 @@ export function ListPropertyScreen({ navigation, route }: Props) {
                 <View style={styles.landmarkHeader}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.sectionTitle}>Boundary details</Text>
-                    <Text style={styles.sectionSub}>
-                      Optional · front, back, length, width or any measurement
-                    </Text>
+                    <Text style={styles.sectionSub}>Optional · plot frontage in feet</Text>
                   </View>
-                  <Pressable
-                    onPress={addBoundaryDetail}
-                    style={styles.addLandmark}
-                    accessibilityRole="button"
-                    accessibilityLabel="Add boundary detail"
-                  >
-                    <Plus size={14} color={colors.primary} strokeWidth={2.6} />
-                    <Text style={styles.addLandmarkText}>Add</Text>
-                  </Pressable>
                 </View>
-
-                {form.boundaryDetails.length ? (
-                  <View style={styles.landmarkList}>
-                    {form.boundaryDetails.map((detail, index) => (
-                      <View key={`boundary-detail-${index}`} style={styles.landmarkRow}>
-                        <TextField
-                          value={detail.label}
-                          onChangeText={(value) =>
-                            updateBoundaryDetail(index, { label: value })
-                          }
-                          placeholder="e.g. Front"
-                          containerStyle={{ flex: 1.2 }}
-                        />
-                        <TextField
-                          value={detail.value}
-                          onChangeText={(value) =>
-                            updateBoundaryDetail(index, {
-                              value: value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1"),
-                            })
-                          }
-                          placeholder="e.g. 40"
-                          keyboardType="decimal-pad"
-                          containerStyle={{ flex: 0.8 }}
-                        />
-                        <Pressable
-                          onPress={() => removeBoundaryDetail(index)}
-                          style={styles.removeLandmark}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Remove boundary detail ${index + 1}`}
-                        >
-                          <Trash2 size={15} color={colors.danger} />
-                        </Pressable>
-                      </View>
-                    ))}
-                  </View>
-                ) : (
-                  <Pressable onPress={addBoundaryDetail} style={styles.landmarkEmpty}>
-                    <Ruler size={20} color={colors.faint} strokeWidth={1.8} />
-                    <Text style={styles.landmarkEmptyText}>
-                      Add front, back, length, width or any plot measurement
-                    </Text>
-                    <View style={styles.addLandmark}>
-                      <Plus size={14} color={colors.primary} strokeWidth={2.6} />
-                      <Text style={styles.addLandmarkText}>Add</Text>
-                    </View>
-                  </Pressable>
-                )}
+                <TextField
+                  label="फ्रंट कितना है? (Front, in feet)"
+                  value={form.frontFeet}
+                  onChangeText={(value) =>
+                    setField("frontFeet", value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1"))
+                  }
+                  placeholder="e.g. 40"
+                  keyboardType="decimal-pad"
+                  accessibilityLabel="Front in feet"
+                />
               </View>
               {errors.location ? <Text style={styles.errorText}>{errors.location}</Text> : null}
 
@@ -1276,16 +1205,9 @@ export function ListPropertyScreen({ navigation, route }: Props) {
                       .join(", ")}
                   </Text>
                 </View>
-                {form.boundaryDetails.filter((detail) => detail.label.trim() && detail.value.trim())
-                  .length ? (
+                {form.frontFeet.trim() ? (
                   <View style={styles.reviewFronts}>
-                    {form.boundaryDetails
-                      .filter((detail) => detail.label.trim() && detail.value.trim())
-                      .map((detail, index) => (
-                        <Text key={`review-boundary-${index}`} style={styles.reviewFront}>
-                          {detail.label.trim()}: {detail.value.trim()} ft
-                        </Text>
-                      ))}
+                    <Text style={styles.reviewFront}>Front: {form.frontFeet.trim()} ft</Text>
                   </View>
                 ) : null}
                 {form.nearby.filter((landmark) => landmark.name.trim()).length ? (

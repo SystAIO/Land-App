@@ -364,17 +364,18 @@ export function PropertyDetailScreen({ navigation, route }: Props) {
             />
           </View>
 
-          {property.boundary_details?.length || property.front_feet ? (
+          {property.front_feet ? (
             <View style={styles.frontRow}>
-              {property.boundary_details?.length ? (
-                property.boundary_details.map((detail, index) => (
-                  <Text key={`detail-${index}`} style={styles.frontText}>
-                    {detail.label}: {detail.value} ft
-                  </Text>
-                ))
-              ) : (
-                <Text style={styles.frontText}>Front: {property.front_feet} ft</Text>
-              )}
+              <Text style={styles.frontText}>Front: {property.front_feet} ft</Text>
+            </View>
+          ) : property.boundary_details?.length ? (
+            // Legacy listings saved before the single Front field was introduced.
+            <View style={styles.frontRow}>
+              {property.boundary_details.map((detail, index) => (
+                <Text key={`detail-${index}`} style={styles.frontText}>
+                  {detail.label}: {detail.value} ft
+                </Text>
+              ))}
             </View>
           ) : null}
 

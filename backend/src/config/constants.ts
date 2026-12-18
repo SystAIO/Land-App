@@ -151,8 +151,8 @@ export function validateListingBody(body: unknown): ValidationResult<ListingInpu
                 typeof (item as { value?: unknown }).value === 'string'
             )
             .map((item) => ({
-              label: item.label.trim().slice(0, 60),
-              value: item.value.trim().slice(0, 40),
+              label: item.label.trim(),
+              value: item.value.trim(),
             }))
             .filter((item) => item.label.length > 0 && item.value.length > 0)
         : [],
