@@ -32,6 +32,7 @@ create table public.profiles (
   free_listing_used boolean not null default false,
   onboarding_completed boolean not null default false,
   phone_verified boolean not null default false,
+  email_verified boolean not null default false,
   is_blocked boolean not null default false,
   blocked_reason text,
   created_at timestamptz not null default now(),
@@ -61,6 +62,27 @@ $$;
 create trigger profiles_set_updated_at
   before update on public.profiles
   for each row execute function public.set_updated_at();
+
+-- ---------------------------------------------------------------------------
+-- Email OTPs (sign-up verification and password reset)
+-- ---------------------------------------------------------------------------
+
+create table if not exists public.email_otps (
+  id uuid primary key default gen_random_uuid(),
+  email text not null,
+  purpose text not null check (purpose in ('email_verification', 'password_reset')),
+  otp_hash text not null,
+  expires_at timestamptz not null,
+  attempts integer not null default 0,
+  consumed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists email_otps_lookup_idx
+  on public.email_otps (lower(email), purpose, created_at desc);
+
+create index if not exists email_otps_cleanup_idx
+  on public.email_otps (created_at);
 
 -- ---------------------------------------------------------------------------
 -- Properties

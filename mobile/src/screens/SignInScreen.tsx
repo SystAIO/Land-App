@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -9,7 +10,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { Lock, MessageCircleMore, ShieldCheck, Sparkles } from "lucide-react-native";
+import { Lock, Mail, ShieldCheck, Sparkles } from "lucide-react-native";
 
 import { BackButton, PrimaryButton } from "../components/Buttons";
 import { BrandMark } from "../components/Brand";
@@ -18,32 +19,30 @@ import { colors, radii, spacing } from "../constants/theme";
 import type { AuthStackParamList } from "../navigation/types";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
-import { isValidIndianPhone, normalisePhone } from "../utils/format";
 
-type Props = NativeStackScreenProps<AuthStackParamList, "Phone">;
+type Props = NativeStackScreenProps<AuthStackParamList, "SignIn">;
 
-export function PhoneScreen({ navigation }: Props) {
+export function SignInScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
-  const { requestOtp, isDemo } = useAuth();
+  const { signIn, isDemo } = useAuth();
   const { showToast } = useToast();
-  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleContinue = async () => {
-    if (!isValidIndianPhone(phone)) {
-      setError("Enter a valid 10-digit Indian mobile number.");
+  const handleSignIn = async () => {
+    if (!email.trim() || !password) {
+      setError("Enter your email and password.");
       return;
     }
     setError(null);
     setLoading(true);
     try {
-      const normalised = normalisePhone(phone);
-      await requestOtp(normalised);
-      navigation.navigate("Otp", { phone: normalised });
-    } catch (sendError) {
+      await signIn({ email: email.trim(), password });
+    } catch (signInError) {
       const message =
-        sendError instanceof Error ? sendError.message : "Could not send the OTP.";
+        signInError instanceof Error ? signInError.message : "Could not sign in.";
       setError(message);
       showToast(message, "error");
     } finally {
@@ -69,41 +68,53 @@ export function PhoneScreen({ navigation }: Props) {
           <BrandMark size={44} />
           <View style={styles.securePill}>
             <Lock size={10} color={colors.success} />
-            <Text style={styles.secureText}>OTP secured</Text>
+            <Text style={styles.secureText}>Email secured</Text>
           </View>
         </View>
 
-        <Text style={styles.title}>What’s your{`\n`}mobile number?</Text>
+        <Text style={styles.title}>Welcome{`\n`}back</Text>
         <Text style={styles.subtitle}>
-          We’ll send a 6-digit code to verify it. Use the same number every time to keep
-          your listings together.
+          Sign in with your email and password to explore listings or manage your properties.
         </Text>
 
         <View style={styles.inputSection}>
           <TextField
-            label="Mobile number"
-            placeholder="98765 43210"
-            keyboardType="phone-pad"
-            prefix="+91"
-            value={phone}
-            maxLength={10}
+            label="Email address"
+            placeholder="you@example.com"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="email"
+            value={email}
             onChangeText={(text) => {
-              setPhone(text.replace(/\D/g, "").slice(0, 10));
+              setEmail(text);
               setError(null);
             }}
             error={error}
             autoFocus
-            returnKeyType="done"
-            onSubmitEditing={handleContinue}
-            textContentType="telephoneNumber"
-            autoComplete="tel"
+            returnKeyType="next"
           />
-          <View style={styles.helperRow}>
-            <ShieldCheck size={13} color={colors.success} />
-            <Text style={styles.helperText}>
-              Your number is only shown to buyers when you publish a listing.
-            </Text>
-          </View>
+          <TextField
+            label="Password"
+            placeholder="••••••••"
+            secureTextEntry
+            autoCapitalize="none"
+            autoComplete="password"
+            value={password}
+            onChangeText={(text) => {
+              setPassword(text);
+              setError(null);
+            }}
+            returnKeyType="done"
+            onSubmitEditing={handleSignIn}
+          />
+          <Pressable
+            onPress={() => navigation.navigate("ForgotPassword")}
+            style={styles.forgotRow}
+            accessibilityRole="button"
+          >
+            <Text style={styles.forgotText}>Forgot password?</Text>
+          </Pressable>
         </View>
 
         {isDemo ? (
@@ -112,7 +123,8 @@ export function PhoneScreen({ navigation }: Props) {
             <View style={{ flex: 1 }}>
               <Text style={styles.demoTitle}>Demo mode</Text>
               <Text style={styles.demoBody}>
-                Use any 10-digit number. The OTP is always <Text style={styles.bold}>123456</Text>.
+                Create an account with any email; the demo verification code is always{" "}
+                <Text style={styles.bold}>123456</Text>.
               </Text>
             </View>
           </View>
@@ -120,11 +132,19 @@ export function PhoneScreen({ navigation }: Props) {
 
         <View style={styles.footer}>
           <PrimaryButton
-            label="Send OTP"
-            onPress={handleContinue}
+            label="Sign in"
+            onPress={handleSignIn}
             loading={loading}
-            icon={<MessageCircleMore size={17} color={colors.white} />}
+            icon={<Mail size={17} color={colors.white} />}
           />
+          <Pressable
+            onPress={() => navigation.navigate("SignUp")}
+            style={styles.switchRow}
+            accessibilityRole="button"
+          >
+            <Text style={styles.switchMuted}>New to SystIO Land? </Text>
+            <Text style={styles.switchLink}>Create an account</Text>
+          </Pressable>
           <Text style={styles.terms}>
             By continuing you agree to our Terms of Service and Privacy Policy.
           </Text>
@@ -135,14 +155,8 @@ export function PhoneScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: colors.white,
-  },
-  content: {
-    flexGrow: 1,
-    paddingHorizontal: spacing.xl,
-  },
+  root: { flex: 1, backgroundColor: colors.white },
+  content: { flexGrow: 1, paddingHorizontal: spacing.xl },
   brandRow: {
     marginTop: 26,
     marginBottom: 30,
@@ -179,21 +193,12 @@ const styles = StyleSheet.create({
     marginTop: 10,
     maxWidth: 360,
   },
-  inputSection: {
-    marginTop: 34,
-    gap: 12,
-  },
-  helperRow: {
-    flexDirection: "row",
-    gap: 6,
-    alignItems: "flex-start",
-    paddingRight: 20,
-  },
-  helperText: {
-    flex: 1,
-    fontSize: 10.5,
-    lineHeight: 15,
-    color: colors.muted,
+  inputSection: { marginTop: 34, gap: 14 },
+  forgotRow: { alignSelf: "flex-end", paddingVertical: 2 },
+  forgotText: {
+    fontSize: 12,
+    color: colors.primary,
+    fontWeight: "700",
   },
   demoCard: {
     flexDirection: "row",
@@ -205,25 +210,13 @@ const styles = StyleSheet.create({
     borderColor: "#F1DDA9",
     marginTop: 22,
   },
-  demoTitle: {
-    fontSize: 11.5,
-    fontWeight: "900",
-    color: colors.goldDeep,
-  },
-  demoBody: {
-    fontSize: 11,
-    lineHeight: 16,
-    color: "#7A5A12",
-    marginTop: 2,
-  },
-  bold: {
-    fontWeight: "900",
-  },
-  footer: {
-    marginTop: "auto",
-    paddingTop: 32,
-    gap: 14,
-  },
+  demoTitle: { fontSize: 11.5, fontWeight: "900", color: colors.goldDeep },
+  demoBody: { fontSize: 11, lineHeight: 16, color: "#7A5A12", marginTop: 2 },
+  bold: { fontWeight: "900" },
+  footer: { marginTop: "auto", paddingTop: 32, gap: 12 },
+  switchRow: { flexDirection: "row", justifyContent: "center", paddingVertical: 4 },
+  switchMuted: { fontSize: 12.5, color: colors.muted, fontWeight: "600" },
+  switchLink: { fontSize: 12.5, color: colors.primary, fontWeight: "800" },
   terms: {
     textAlign: "center",
     fontSize: 9.5,

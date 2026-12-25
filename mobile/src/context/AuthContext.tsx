@@ -15,7 +15,6 @@ import {
   DEMO_OTP,
 } from "../lib/env";
 import { apiFetch, getToken, setToken } from "../lib/api";
-import { normalisePhone } from "../utils/format";
 import type { AccountRole, Profile } from "../types";
 
 // ============================================================
@@ -25,12 +24,20 @@ import type { AccountRole, Profile } from "../types";
 type AuthContextValue = {
   ready: boolean;
   profile: Profile | null;
-  pendingPhone: string | null;
+  pendingEmail: string | null;
   needsProfile: boolean;
   isDemo: boolean;
   isAdmin: boolean;
-  requestOtp: (phone: string) => Promise<void>;
-  verifyOtp: (phone: string, token: string) => Promise<{ needsProfile: boolean }>;
+  signUp: (input: { email: string; password: string }) => Promise<void>;
+  resendEmailOtp: (email: string) => Promise<void>;
+  verifyEmailOtp: (input: { email: string; otp: string }) => Promise<void>;
+  signIn: (input: { email: string; password: string }) => Promise<void>;
+  requestPasswordReset: (email: string) => Promise<void>;
+  resetPassword: (input: {
+    email: string;
+    otp: string;
+    newPassword: string;
+  }) => Promise<void>;
   saveProfile: (input: { name: string; role: AccountRole }) => Promise<void>;
   adminLogin: (email: string, password: string) => Promise<void>;
   updateProfile: (patch: {
@@ -49,7 +56,7 @@ const sleep = (ms: number) =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
 // ============================================================
-// Profile mapper (keep shape simple to avoid over-type machinery)
+// Profile mapper
 // ============================================================
 
 function mapProfile(row: Record<string, unknown>): Profile {
@@ -64,6 +71,7 @@ function mapProfile(row: Record<string, unknown>): Profile {
     created_at: (row.created_at as string) ?? new Date().toISOString(),
     onboarding_completed: Boolean(row.onboarding_completed),
     phone_verified: Boolean(row.phone_verified),
+    email_verified: Boolean(row.email_verified),
     is_blocked: Boolean(row.is_blocked),
     blocked_reason: (row.blocked_reason as string | null) ?? null,
   };
@@ -88,9 +96,8 @@ async function fetchCurrentProfile(): Promise<Profile | null> {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [pendingPhone, setPendingPhone] = useState<string | null>(null);
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
   const [needsProfile, setNeedsProfile] = useState(false);
-  const [otpRequestId, setOtpRequestId] = useState<string | null>(null);
   const mounted = useRef(true);
 
   const applyProfile = useCallback((nextProfile: Profile | null) => {
@@ -101,12 +108,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     if (nextProfile.role === "admin") {
       setNeedsProfile(false);
-      setPendingPhone(null);
+      setPendingEmail(null);
       return;
     }
-    const incomplete = nextProfile.name.trim().length === 0;
+    const incomplete =
+      nextProfile.name.trim().length === 0 || !nextProfile.onboarding_completed;
     setNeedsProfile(incomplete);
-    if (incomplete && nextProfile.phone) setPendingPhone(nextProfile.phone);
+    if (incomplete && nextProfile.email) setPendingEmail(nextProfile.email);
   }, []);
 
   // === 1. refreshProfile — reload profile from backend ===
@@ -164,89 +172,141 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [applyProfile]);
 
-  // === 3. requestOtp — send SMS OTP (or simulate in demo) ===
-  const requestOtp = useCallback(async (phone: string) => {
+  // === 3. signUp — create account and send verification email ===
+  const signUp = useCallback(async (input: { email: string; password: string }) => {
+    const email = input.email.trim().toLowerCase();
     if (DEMO_MODE) {
-      await sleep(650); // simulate network lag
+      await sleep(600);
+      const { demoCreateAccount } = await import("../services/demoStore");
+      await demoCreateAccount(email, input.password);
+      setPendingEmail(email);
       return;
     }
-    const digits = phone.replace(/\D/g, "");
-    if (digits.length < 10) {
-      throw new Error("Enter a valid 10-digit mobile number.");
-    }
-    const { requestId } = await apiFetch<{ message: string; requestId: string | null }>(
-      "/auth/request-otp",
-      { method: "POST", body: { phone }, auth: false }
-    );
-    setOtpRequestId(requestId ?? null);
-    setPendingPhone(phone);
+    await apiFetch("/auth/signup", {
+      method: "POST",
+      body: { email, password: input.password },
+      auth: false,
+    });
+    setPendingEmail(email);
   }, []);
 
-  // === 4. verifyOtp — verify the SMS code and establish a real session ===
-  const verifyOtp = useCallback(
-    async (phone: string, token: string): Promise<{ needsProfile: boolean }> => {
-      if (DEMO_MODE) {
-        if (token !== DEMO_OTP) {
-          throw new Error("That OTP is incorrect. Try 123456 in demo mode.");
-        }
-        const { demoFindProfileByPhone } = await import("../services/demoStore");
-        const existing = await demoFindProfileByPhone(phone);
-        if (existing) {
-          const next = mapProfile({
-            id: existing.id,
-            phone: existing.phone,
-            name: existing.name,
-            role: existing.role,
-            avatar_url: existing.avatar_url,
-            free_listing_used: existing.free_listing_used ?? false,
-            onboarding_completed: true,
-            phone_verified: true,
-          });
-          applyProfile(next);
-          return { needsProfile: false };
-        }
-        await import("../services/demoStore").then((mod) => mod.demoSetPendingPhone(phone));
-        setPendingPhone(phone);
-        setNeedsProfile(true);
-        return { needsProfile: true };
-      }
+  // === 4. resendEmailOtp ===
+  const resendEmailOtp = useCallback(async (email: string) => {
+    const target = email.trim().toLowerCase();
+    if (DEMO_MODE) {
+      await sleep(500);
+      return;
+    }
+    await apiFetch("/auth/resend-email-otp", {
+      method: "POST",
+      body: { email: target },
+      auth: false,
+    });
+  }, []);
 
-      // Real mode: verify with the backend, which also mints the session token
-      if (!otpRequestId) {
-        throw new Error("Please request an OTP first.");
+  // === 5. verifyEmailOtp — verify 6-digit email OTP and establish session ===
+  const verifyEmailOtp = useCallback(
+    async (input: { email: string; otp: string }) => {
+      const email = input.email.trim().toLowerCase();
+      if (DEMO_MODE) {
+        if (input.otp !== DEMO_OTP) {
+          throw new Error("That code is incorrect. Use 123456 in demo mode.");
+        }
+        const { demoFindProfileByEmail, demoUpdateProfile, demoSetSession } =
+          await import("../services/demoStore");
+        const existing = await demoFindProfileByEmail(email);
+        if (!existing) throw new Error("Account not found. Please sign up again.");
+        const verified = await demoUpdateProfile({ ...existing, email_verified: true });
+        await demoSetSession(verified.id);
+        setPendingEmail(email);
+        applyProfile(verified);
+        return;
       }
 
       const { token: nextToken, profile } = await apiFetch<{
         token: string;
         profile: Record<string, unknown>;
-      }>("/auth/verify-otp", {
+      }>("/auth/verify-email", {
         method: "POST",
-        body: { phone, otp: token, requestId: otpRequestId },
+        body: { email, otp: input.otp },
         auth: false,
       });
-      setOtpRequestId(null);
-
       await setToken(nextToken);
-      const next = mapProfile(profile);
-      setPendingPhone(phone);
-      applyProfile(next);
-      return { needsProfile: next.name.trim().length === 0 };
+      setPendingEmail(email);
+      applyProfile(mapProfile(profile));
     },
-    [applyProfile, otpRequestId]
+    [applyProfile]
   );
 
-  // === 5. saveProfile — finish onboarding (name + role) ===
+  // === 6. signIn — email + password ===
+  const signIn = useCallback(
+    async (input: { email: string; password: string }) => {
+      const email = input.email.trim().toLowerCase();
+      if (DEMO_MODE) {
+        const { demoSignIn } = await import("../services/demoStore");
+        const signedIn = await demoSignIn(email, input.password);
+        applyProfile(signedIn);
+        return;
+      }
+
+      const { token: nextToken, profile } = await apiFetch<{
+        token: string;
+        profile: Record<string, unknown>;
+      }>("/auth/login", {
+        method: "POST",
+        body: { email, password: input.password },
+        auth: false,
+      });
+      await setToken(nextToken);
+      applyProfile(mapProfile(profile));
+    },
+    [applyProfile]
+  );
+
+  // === 7. requestPasswordReset — email a reset OTP ===
+  const requestPasswordReset = useCallback(async (email: string) => {
+    const target = email.trim().toLowerCase();
+    if (DEMO_MODE) {
+      await sleep(500);
+      return;
+    }
+    await apiFetch("/auth/forgot-password", {
+      method: "POST",
+      body: { email: target },
+      auth: false,
+    });
+  }, []);
+
+  // === 8. resetPassword ===
+  const resetPassword = useCallback(
+    async (input: { email: string; otp: string; newPassword: string }) => {
+      const email = input.email.trim().toLowerCase();
+      if (DEMO_MODE) {
+        const { demoSetPassword } = await import("../services/demoStore");
+        await demoSetPassword(email, input.newPassword);
+        return;
+      }
+      await apiFetch("/auth/reset-password", {
+        method: "POST",
+        body: { email, otp: input.otp, newPassword: input.newPassword },
+        auth: false,
+      });
+    },
+    []
+  );
+
+  // === 9. saveProfile — finish onboarding (name + role) ===
   const saveProfile = useCallback(
     async (input: { name: string; role: AccountRole }) => {
       const name = input.name.trim();
       if (name.length < 2) throw new Error("Please enter your full name.");
 
       if (DEMO_MODE) {
-        if (!pendingPhone) throw new Error("Your phone number is missing. Please start again.");
+        if (!pendingEmail) throw new Error("Your email is missing. Please start again.");
         const { demoCreateProfile } = await import("../services/demoStore");
-        const created = await demoCreateProfile({ name, phone: pendingPhone, role: input.role });
+        const created = await demoCreateProfile({ name, email: pendingEmail, role: input.role });
         applyProfile(created);
-        setPendingPhone(null);
+        setPendingEmail(null);
         setNeedsProfile(false);
         return;
       }
@@ -261,31 +321,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
 
       await setToken(nextToken);
-      const next = mapProfile(profile);
-      applyProfile(next);
-      setPendingPhone(null);
+      applyProfile(mapProfile(profile));
+      setPendingEmail(null);
       setNeedsProfile(false);
     },
-    [applyProfile, pendingPhone]
+    [applyProfile, pendingEmail]
   );
 
-  // === 6. adminLogin — admin email/password sign-in ===
+  // === 10. adminLogin — admin email/password sign-in ===
   const adminLogin = useCallback(
     async (email: string, password: string) => {
       if (DEMO_MODE) {
-        if (!email.trim() || !password) throw new Error("Enter the admin credentials.");
-        const admin: Profile = {
-          id: "admin-1",
-          phone: null,
-          email: DEMO_ADMIN_EMAIL,
-          name: "SystIO Admin",
-          role: "admin" as const,
-          avatar_url: null,
-          free_listing_used: false,
-          created_at: new Date().toISOString(),
-          onboarding_completed: true,
-          phone_verified: true,
-        };
+        const { demoSignInAdmin } = await import("../services/demoStore");
+        const admin = await demoSignInAdmin(email, password);
         applyProfile(admin);
         setNeedsProfile(false);
         return;
@@ -313,7 +361,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [applyProfile]
   );
 
-  // === 7. updateProfile — patch name/role/avatar ===
+  // === 11. updateProfile — patch name/role/avatar ===
   const updateProfile = useCallback(
     async (patch: { name?: string; role?: AccountRole; avatar_url?: string | null }) => {
       if (!profile) throw new Error("Please sign in.");
@@ -344,7 +392,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [applyProfile, profile]
   );
 
-  // === 8. signOut — clear session and local state ===
+  // === 12. signOut — clear session and local state ===
   const signOut = useCallback(async () => {
     if (DEMO_MODE) {
       const { demoSignOut } = await import("../services/demoStore");
@@ -358,33 +406,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     await setToken(null);
     setProfile(null);
-    setPendingPhone(null);
+    setPendingEmail(null);
     setNeedsProfile(false);
-    setOtpRequestId(null);
   }, []);
 
-  // === 9. resetDemoAccount — reset demo state ===
+  // === 13. resetDemoAccount — reset demo state ===
   const resetDemoAccount = useCallback(async () => {
     if (!DEMO_MODE) return;
     const { demoReset } = await import("../services/demoStore");
     await demoReset();
     setProfile(null);
-    setPendingPhone(null);
+    setPendingEmail(null);
     setNeedsProfile(false);
-    setOtpRequestId(null);
   }, []);
 
-  // === 10. Context value memo ===
+  // === 14. Context value memo ===
   const value = useMemo<AuthContextValue>(
     () => ({
       ready,
       profile,
-      pendingPhone,
+      pendingEmail,
       needsProfile,
       isDemo: DEMO_MODE,
       isAdmin: profile?.role === "admin",
-      requestOtp,
-      verifyOtp,
+      signUp,
+      resendEmailOtp,
+      verifyEmailOtp,
+      signIn,
+      requestPasswordReset,
+      resetPassword,
       saveProfile,
       adminLogin,
       updateProfile,
@@ -395,10 +445,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [
       ready,
       profile,
-      pendingPhone,
+      pendingEmail,
       needsProfile,
-      requestOtp,
-      verifyOtp,
+      signUp,
+      resendEmailOtp,
+      verifyEmailOtp,
+      signIn,
+      requestPasswordReset,
+      resetPassword,
       saveProfile,
       adminLogin,
       updateProfile,

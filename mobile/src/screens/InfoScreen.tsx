@@ -40,7 +40,7 @@ const TITLES: Record<InfoKind, { title: string; subtitle: string }> = {
 const HELP_FAQS = [
   {
     q: "How do I sign in?",
-    a: "Enter your 10-digit mobile number and tap Send OTP. In demo mode the OTP is always 123456. In live mode you’ll receive an SMS from our SMS provider (MSG91).",
+    a: "Create an account with your email and password, then enter the 6-digit code we email you to verify your address. Forgot your password? Use Forgot password to get a reset code by email. In demo mode the code is always 123456.",
   },
   {
     q: "Why is my listing pending?",
@@ -67,7 +67,7 @@ const HELP_FAQS = [
 const TERMS = [
   {
     title: "1. Using SystIO Land",
-    body: "You must sign in with a mobile number you control and provide accurate account information. Owner accounts are for properties you own or co-own. Broker accounts are for authorised property agents. You are responsible for all activity under your account.",
+    body: "You must sign in with an email address you control and provide accurate account information. Owner accounts are for properties you own or co-own. Broker accounts are for authorised property agents. You are responsible for all activity under your account.",
   },
   {
     title: "2. Property listings",
@@ -83,7 +83,7 @@ const TERMS = [
   },
   {
     title: "5. Prohibited conduct",
-    body: "Do not post false listings, impersonate another person, upload content you don’t own, scrape the marketplace, misuse another person’s phone number, or use SystIO Land for fraud or illegal activity. We may suspend accounts and remove content to protect users.",
+    body: "Do not post false listings, impersonate another person, upload content you don’t own, scrape the marketplace, misuse another person’s email address, or use SystIO Land for fraud or illegal activity. We may suspend accounts and remove content to protect users.",
   },
   {
     title: "6. Liability and availability",
@@ -98,7 +98,7 @@ const TERMS = [
 const PRIVACY = [
   {
     title: "What we collect",
-    body: "We collect your mobile number, name, account type (owner, broker or browser), listings and photos, map location and landmarks you add, saved properties, and listing-fee records. Payment credentials are entered directly into Razorpay and are never stored by SystIO Land.",
+    body: "We collect your email address, password hash, name, account type (owner, broker or browser), listings and photos, map location and landmarks you add, saved properties, and listing-fee records. Payment credentials are entered directly into Razorpay and are never stored by SystIO Land.",
   },
   {
     title: "How we use it",
@@ -106,15 +106,15 @@ const PRIVACY = [
   },
   {
     title: "What buyers can see",
-    body: "Approved listings show the property details, photos, the map location and the seller’s name, account type and phone number so buyers can contact you. Your login OTP and internal account records are never shown publicly.",
+    body: "Approved listings show the property details, photos, the map location and the seller’s name and account type. Your email address, password hash, verification codes and internal account records are never shown publicly.",
   },
   {
     title: "Service providers",
-    body: "We use a Node.js/Express backend for authentication and storage, Razorpay for payment processing, Google Maps for maps, and OpenStreetMap/Nominatim for place search. These providers process only the information needed to deliver their service.",
+    body: "We use a Node.js/Express backend for authentication and storage, Brevo for verification and password-reset emails, Razorpay for payment processing, Google Maps for maps, and OpenStreetMap/Nominatim for place search. These providers process only the information needed to deliver their service.",
   },
   {
     title: "Storage and security",
-    body: "Data is transmitted over encrypted connections and stored in access-controlled cloud systems. Phone OTPs are handled by our authentication provider. No system is perfectly secure, so keep your phone and OTP private.",
+    body: "Passwords are stored as salted bcrypt hashes and email one-time codes are stored as keyed hashes with short expiry. No system is perfectly secure, so keep your password and email account private.",
   },
   {
     title: "Your choices",
@@ -148,7 +148,7 @@ export function InfoScreen({ navigation, route }: Props) {
               </View>
               <Text style={styles.helpTitle}>We’re here to help</Text>
               <Text style={styles.helpBody}>
-                Send us the phone number on your account and a short description. We reply
+                Send us the email address on your account and a short description. We reply
                 within one working day, Monday to Saturday.
               </Text>
               <Pressable
@@ -204,7 +204,7 @@ export function InfoScreen({ navigation, route }: Props) {
               <View style={{ flex: 1 }}>
                 <Text style={styles.linkTitle}>Safety tip</Text>
                 <Text style={styles.linkBody}>
-                  Never share OTPs. Verify property documents and visit the site before paying
+                  Never share passwords or verification codes. Verify property documents and visit the site before paying
                   any token or advance amount.
                 </Text>
               </View>

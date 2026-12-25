@@ -4,8 +4,11 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { colors } from "../constants/theme";
 import type { AuthStackParamList } from "./types";
 import { WelcomeScreen } from "../screens/WelcomeScreen";
-import { PhoneScreen } from "../screens/PhoneScreen";
-import { OtpScreen } from "../screens/OtpScreen";
+import { SignInScreen } from "../screens/SignInScreen";
+import { SignUpScreen } from "../screens/SignUpScreen";
+import { EmailOtpScreen } from "../screens/EmailOtpScreen";
+import { ForgotPasswordScreen } from "../screens/ForgotPasswordScreen";
+import { ResetPasswordScreen } from "../screens/ResetPasswordScreen";
 import { RoleSetupScreen } from "../screens/RoleSetupScreen";
 import { AdminLoginScreen } from "../screens/AdminLoginScreen";
 
@@ -26,8 +29,11 @@ export function AuthNavigator({
       }}
     >
       <Stack.Screen name="Welcome" component={WelcomeScreen} />
-      <Stack.Screen name="Phone" component={PhoneScreen} />
-      <Stack.Screen name="Otp" component={OtpScreen} />
+      <Stack.Screen name="SignIn" component={SignInScreen} />
+      <Stack.Screen name="SignUp" component={SignUpScreen} />
+      <Stack.Screen name="EmailOtp" component={EmailOtpScreen} />
+      <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+      <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} />
       <Stack.Screen name="RoleSetup" component={RoleSetupScreen} />
       <Stack.Screen name="AdminLogin" component={AdminLoginScreen} />
     </Stack.Navigator>

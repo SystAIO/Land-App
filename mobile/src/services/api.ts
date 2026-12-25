@@ -14,7 +14,6 @@ import type {
 } from "../types";
 import {
   demoAddCity,
-  demoFindProfileByPhone,
   demoGetAllProfiles,
   demoGetCities,
   demoGetCurrentProfile,
@@ -45,6 +44,7 @@ const mapProfile = (row: Record<string, unknown>): Profile => ({
   created_at: (row.created_at as string) ?? new Date().toISOString(),
   onboarding_completed: Boolean(row.onboarding_completed),
   phone_verified: Boolean(row.phone_verified),
+  email_verified: Boolean(row.email_verified),
   is_blocked: Boolean(row.is_blocked),
   blocked_reason: (row.blocked_reason as string | null) ?? null,
 });
@@ -614,5 +614,3 @@ export async function adminDeleteProperty(propertyId: string): Promise<void> {
   }
   await apiFetch(`/admin/properties/${propertyId}`, { method: "DELETE" });
 }
-
-export { demoFindProfileByPhone as lookupDemoProfileByPhone };

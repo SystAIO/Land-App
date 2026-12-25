@@ -11,7 +11,7 @@ import { UserNavigator } from "./UserNavigator";
 import { AdminNavigator } from "./AdminNavigator";
 
 export function RootNavigator() {
-  const { ready, profile, pendingPhone, needsProfile } = useAuth();
+  const { ready, profile, pendingEmail, needsProfile } = useAuth();
 
   if (!ready) {
     return (
@@ -49,7 +49,7 @@ export function RootNavigator() {
 
   return (
     <AuthNavigator
-      initialRouteName={needsProfile && pendingPhone ? "RoleSetup" : "Welcome"}
+      initialRouteName={needsProfile && pendingEmail ? "RoleSetup" : "Welcome"}
     />
   );
 }

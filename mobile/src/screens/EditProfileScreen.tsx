@@ -20,7 +20,6 @@ import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import type { RootStackParamList } from "../navigation/types";
 import type { AccountRole } from "../types";
-import { formatPhone } from "../utils/format";
 import { roleLabel } from "../utils/roles";
 
 type Props = NativeStackScreenProps<RootStackParamList, "EditProfile">;
@@ -81,7 +80,7 @@ export function EditProfileScreen({ navigation }: Props) {
             <Text style={styles.avatarRole}>{roleLabel(role)} account</Text>
             <View style={styles.verifiedPill}>
               <ShieldCheck size={11} color={colors.success} />
-              <Text style={styles.verifiedText}>Phone verified</Text>
+              <Text style={styles.verifiedText}>Email verified</Text>
             </View>
           </View>
 
@@ -102,8 +101,8 @@ export function EditProfileScreen({ navigation }: Props) {
             />
 
             <TextField
-              label="Mobile number"
-              value={profile?.phone ? `+91 ${formatPhone(profile.phone)}` : "Admin account"}
+              label="Email address"
+              value={profile?.email ?? "Admin account"}
               editable={false}
               hint="Verified · cannot be changed"
             />

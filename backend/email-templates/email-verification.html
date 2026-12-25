@@ -1,0 +1,23 @@
+<!-- Brevo template: Email verification OTP
+     Subject: Verify your SystIO Land email
+     Parameters: {{params.name}}, {{params.otp}}, {{params.expiryMinutes}}
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /></head>
+<body style="margin:0;padding:0;background:#f4f3ef;font-family:Arial,sans-serif;color:#1c2420;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:32px 16px;">
+    <tr><td align="center">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#fff;border-radius:20px;border:1px solid #e6e4dc;">
+        <tr><td style="background:#143d2b;padding:26px 32px;color:#fff;font-size:20px;font-weight:bold;">SystIO Land</td></tr>
+        <tr><td style="padding:32px;">
+          <h1 style="margin:0 0 14px;font-size:24px;color:#143d2b;">Verify your email address</h1>
+          <p style="font-size:14px;line-height:22px;color:#4a544e;">Hi {{params.name}}, enter this 6-digit code in the SystIO Land app to verify your email.</p>
+          <div style="margin:26px 0;text-align:center;padding:16px;border-radius:14px;background:#eef6f1;border:1px solid #c7dfd0;font-size:34px;font-weight:bold;letter-spacing:8px;color:#143d2b;">{{params.otp}}</div>
+          <p style="font-size:12px;color:#7d857f;">This code expires in {{params.expiryMinutes}} minutes. If you didn't create an account, ignore this email.</p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>

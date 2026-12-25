@@ -12,7 +12,7 @@ const Module = require('node:module');
 const jwt = require('jsonwebtoken');
 
 const TEST_JWT_SECRET = 'qa-only-secret-at-least-32-characters-long';
-const TEST_OTP = '123456';
+const TEST_PASSWORD = 'Seller@123';
 
 process.env.NODE_ENV = 'test';
 process.env.DATABASE_URL = 'postgres://qa:qa@localhost/qa';
@@ -21,8 +21,7 @@ process.env.JWT_SECRET = TEST_JWT_SECRET;
 process.env.RAZORPAY_KEY_ID = 'rzp_test_qa';
 process.env.RAZORPAY_KEY_SECRET = 'qa-only-razorpay-secret';
 process.env.PAYMENTS_ENABLED = 'false';
-process.env.TEST_OTP_ENABLED = 'true';
-process.env.TEST_OTP = TEST_OTP;
+process.env.EMAIL_TRANSPORT = 'mock';
 process.env.PUBLIC_API_BASE_URL = 'http://127.0.0.1';
 process.env.UPLOAD_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'systio-qa-uploads-'));
 
@@ -68,6 +67,7 @@ async function setup() {
   };
 
   const app = require('../dist/app.js').default;
+  emailOutbox = require('../dist/utils/email.js');
   Module._load = originalLoad;
   server = await new Promise((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
@@ -101,10 +101,21 @@ async function api(pathname, { method = 'GET', token, body } = {}) {
   return { status: response.status, body: payload };
 }
 
+let emailOutbox;
+
+function latestOtp(email) {
+  const messages = emailOutbox.getMockOutbox().filter((m) => m.to === email);
+  const last = messages[messages.length - 1];
+  assert.ok(last, `expected an email to ${email}`);
+  const match = last.text.match(/\b(\d{6})\b/);
+  assert.ok(match, 'expected a 6-digit OTP in the email');
+  return match[1];
+}
+
 async function seedAdmin(email = 'qa-admin@systio.test') {
   const { rows } = await db.query(
-    `INSERT INTO profiles (email, name, role, password_hash, onboarding_completed, phone_verified, free_listing_used)
-     VALUES ($1, $2, 'admin', crypt($3, gen_salt('bf')), true, true, true)
+    `INSERT INTO profiles (email, name, role, password_hash, onboarding_completed, phone_verified, email_verified, free_listing_used)
+     VALUES ($1, $2, 'admin', crypt($3, gen_salt('bf')), true, true, true, true)
      RETURNING id`,
     [email, 'QA Admin', 'Admin@123']
   );
@@ -121,12 +132,17 @@ async function loginAdmin(email = 'qa-admin@systio.test') {
   return login.body.token;
 }
 
-async function signInSeller(phone) {
-  const request = await api('/auth/request-otp', { method: 'POST', body: { phone }, token: null });
-  assert.equal(request.status, 200, JSON.stringify(request.body));
-  const verify = await api('/auth/verify-otp', {
+async function signInSeller(email) {
+  const signup = await api('/auth/signup', {
     method: 'POST',
-    body: { phone, otp: TEST_OTP, requestId: request.body.requestId },
+    body: { email, password: TEST_PASSWORD },
+    token: null,
+  });
+  assert.equal(signup.status, 201, JSON.stringify(signup.body));
+  const otp = latestOtp(email);
+  const verify = await api('/auth/verify-email', {
+    method: 'POST',
+    body: { email, otp },
     token: null,
   });
   assert.equal(verify.status, 200, JSON.stringify(verify.body));
@@ -138,7 +154,7 @@ async function signInSeller(phone) {
   });
   assert.equal(saved.status, 200, JSON.stringify(saved.body));
   token = saved.body.token; // role claim re-signed by the backend
-  return { token, id: saved.body.profile.id };
+  return { token, id: saved.body.profile.id, email };
 }
 
 const LISTING = {
@@ -196,7 +212,7 @@ test('seller -> admin -> buyer flow (test data only)', async (t) => {
     assert.equal(login.status, 200, JSON.stringify(login.body));
     assert.equal(login.body.profile.role, 'admin');
     adminToken = login.body.token;
-    seller = await signInSeller('9876543210');
+    seller = await signInSeller('qa-seller@systio.test');
     assert.ok(seller.token && seller.id);
   });
 
@@ -339,7 +355,7 @@ test('seller -> admin -> buyer flow (test data only)', async (t) => {
     });
     assert.equal(userApprove.status, 404); // route not mounted for normal users
 
-    const expired = jwt.sign({ sub: seller.id, role: 'admin', phone: null }, TEST_JWT_SECRET, {
+    const expired = jwt.sign({ sub: seller.id, role: 'admin', email: null }, TEST_JWT_SECRET, {
       expiresIn: '-1s',
     });
     const expiredRes = await api('/admin/data', { token: expired });
@@ -393,7 +409,7 @@ test('seller -> admin -> buyer flow (test data only)', async (t) => {
 
     // A token minted while the account was admin must stop working after demotion.
     const staleAdminToken = jwt.sign(
-      { sub: seller.id, role: 'admin', phone: null },
+      { sub: seller.id, role: 'admin', email: null },
       TEST_JWT_SECRET,
       { expiresIn: '30d' }
     );
@@ -505,18 +521,12 @@ test('seller -> admin -> buyer flow (test data only)', async (t) => {
 
     const blockedAccess = await api('/listings/my', { token: seller.token });
     assert.equal(blockedAccess.status, 403, 'blocked user cannot use the API');
-    const blockedOtp = await api('/auth/request-otp', {
+    const blockedLogin = await api('/auth/login', {
       method: 'POST',
-      body: { phone: '9876543210' },
+      body: { email: seller.email, password: TEST_PASSWORD },
       token: null,
     });
-    assert.equal(blockedOtp.status, 200);
-    const blockedVerify = await api('/auth/verify-otp', {
-      method: 'POST',
-      body: { phone: '9876543210', otp: TEST_OTP, requestId: blockedOtp.body.requestId },
-      token: null,
-    });
-    assert.equal(blockedVerify.status, 403, 'blocked user cannot sign in');
+    assert.equal(blockedLogin.status, 403, 'blocked user cannot sign in');
 
     const adminId = jwt.decode(adminToken).sub;
     const selfBlock = await api(`/admin/users/${adminId}/block`, {
@@ -549,7 +559,7 @@ test('seller -> admin -> buyer flow (test data only)', async (t) => {
     assert.equal(unauthorizedRemove.status, 403, 'normal user cannot remove');
 
     // Remove a throwaway user with a listing.
-    const victim = await signInSeller('9123456789');
+    const victim = await signInSeller('qa-victim@systio.test');
     const victimListing = await api('/listings', {
       method: 'POST',
       token: victim.token,
@@ -568,14 +578,123 @@ test('seller -> admin -> buyer flow (test data only)', async (t) => {
     assert.equal(publicAfter.body.some((p) => p.id === victimId), false);
   });
 
-  await t.test('OTP requests are no longer rate limited', async () => {
-    for (let i = 0; i < 15; i += 1) {
-      const res = await api('/auth/request-otp', {
-        method: 'POST',
-        body: { phone: '9988776655' },
-        token: null,
-      });
-      assert.equal(res.status, 200, `request #${i + 1} should succeed: ${JSON.stringify(res.body)}`);
-    }
+  await t.test('email signup, OTP verification, login and password reset', async () => {
+    const email = 'qa-email-auth@systio.test';
+
+    const badEmail = await api('/auth/signup', {
+      method: 'POST',
+      body: { email: 'not-an-email', password: TEST_PASSWORD },
+      token: null,
+    });
+    assert.equal(badEmail.status, 400);
+
+    const shortPass = await api('/auth/signup', {
+      method: 'POST',
+      body: { email, password: 'short' },
+      token: null,
+    });
+    assert.equal(shortPass.status, 400);
+
+    const signup = await api('/auth/signup', {
+      method: 'POST',
+      body: { email, password: TEST_PASSWORD },
+      token: null,
+    });
+    assert.equal(signup.status, 201, JSON.stringify(signup.body));
+    assert.equal(signup.body.requiresVerification, true);
+
+    const duplicate = await api('/auth/signup', {
+      method: 'POST',
+      body: { email, password: TEST_PASSWORD },
+      token: null,
+    });
+    assert.equal(duplicate.status, 409);
+
+    const unverifiedLogin = await api('/auth/login', {
+      method: 'POST',
+      body: { email, password: TEST_PASSWORD },
+      token: null,
+    });
+    assert.equal(unverifiedLogin.status, 403);
+
+    const otp = latestOtp(email);
+    const wrongOtp = await api('/auth/verify-email', {
+      method: 'POST',
+      body: { email, otp: otp === '000000' ? '111111' : '000000' },
+      token: null,
+    });
+    assert.equal(wrongOtp.status, 400);
+
+    const verified = await api('/auth/verify-email', {
+      method: 'POST',
+      body: { email, otp },
+      token: null,
+    });
+    assert.equal(verified.status, 200, JSON.stringify(verified.body));
+    assert.equal(verified.body.profile.email_verified, true);
+    assert.ok(verified.body.token);
+
+    const replay = await api('/auth/verify-email', {
+      method: 'POST',
+      body: { email, otp },
+      token: null,
+    });
+    assert.equal(replay.status, 400, 'used OTP cannot be replayed');
+
+    const badLogin = await api('/auth/login', {
+      method: 'POST',
+      body: { email, password: 'WrongPassword1' },
+      token: null,
+    });
+    assert.equal(badLogin.status, 401);
+
+    const login = await api('/auth/login', {
+      method: 'POST',
+      body: { email, password: TEST_PASSWORD },
+      token: null,
+    });
+    assert.equal(login.status, 200, JSON.stringify(login.body));
+
+    const unknownForgot = await api('/auth/forgot-password', {
+      method: 'POST',
+      body: { email: 'nobody@systio.test' },
+      token: null,
+    });
+    assert.equal(unknownForgot.status, 200, 'generic response avoids account enumeration');
+
+    const forgot = await api('/auth/forgot-password', {
+      method: 'POST',
+      body: { email },
+      token: null,
+    });
+    assert.equal(forgot.status, 200);
+    const resetOtp = latestOtp(email);
+
+    const badReset = await api('/auth/reset-password', {
+      method: 'POST',
+      body: { email, otp: resetOtp === '000000' ? '111111' : '000000', newPassword: 'NewPassword@123' },
+      token: null,
+    });
+    assert.equal(badReset.status, 400);
+
+    const reset = await api('/auth/reset-password', {
+      method: 'POST',
+      body: { email, otp: resetOtp, newPassword: 'NewPassword@123' },
+      token: null,
+    });
+    assert.equal(reset.status, 200, JSON.stringify(reset.body));
+
+    const oldPass = await api('/auth/login', {
+      method: 'POST',
+      body: { email, password: TEST_PASSWORD },
+      token: null,
+    });
+    assert.equal(oldPass.status, 401);
+    const newPass = await api('/auth/login', {
+      method: 'POST',
+      body: { email, password: 'NewPassword@123' },
+      token: null,
+    });
+    assert.equal(newPass.status, 200);
   });
 });

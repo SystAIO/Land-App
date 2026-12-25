@@ -246,7 +246,7 @@ export function AdminUsersScreen({ navigation }: Props) {
         <AdminSearch
           value={search}
           onChangeText={setSearch}
-          placeholder="Search name, phone or email"
+          placeholder="Search name or email"
         />
         <ScrollView
           horizontal
@@ -332,7 +332,7 @@ export function AdminUsersScreen({ navigation }: Props) {
         <View style={styles.noteCard}>
           <BadgeCheck size={15} color={colors.violet} />
           <Text style={styles.noteText}>
-            Phone numbers are verified at sign-up. Open a user to see their property history and
+            Email addresses are verified at sign-up. Open a user to see their property history and
             contact them directly if a listing needs clarification.
           </Text>
         </View>

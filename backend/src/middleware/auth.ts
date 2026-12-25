@@ -8,7 +8,7 @@ export interface AuthedRequest extends Request {
   user?: {
     id: string;
     role: string;
-    phone: string | null;
+    email: string | null;
   };
 }
 
@@ -38,7 +38,7 @@ export const authMiddleware = asyncHandler(
       (req as AuthedRequest).user = {
         id: payload.sub,
         role: payload.role,
-        phone: payload.phone,
+        email: payload.email ?? null,
       };
       next();
     } catch {

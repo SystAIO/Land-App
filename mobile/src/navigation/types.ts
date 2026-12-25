@@ -1,9 +1,14 @@
 import type { NavigatorScreenParams } from "@react-navigation/native";
 
+export type EmailOtpPurpose = "email_verification" | "password_reset";
+
 export type AuthStackParamList = {
   Welcome: undefined;
-  Phone: undefined;
-  Otp: { phone: string };
+  SignIn: undefined;
+  SignUp: undefined;
+  EmailOtp: { email: string; purpose: EmailOtpPurpose };
+  ForgotPassword: undefined;
+  ResetPassword: { email: string; otp: string };
   RoleSetup: undefined;
   AdminLogin: undefined;
 };

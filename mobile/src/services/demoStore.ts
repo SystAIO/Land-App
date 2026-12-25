@@ -12,6 +12,8 @@ const KEYS = {
   favorites: "systio.demo.favorites.v1",
   session: "systio.demo.session.v1",
   pendingPhone: "systio.demo.pending-phone.v1",
+  pendingEmail: "systio.demo.pending-email.v1",
+  passwords: "systio.demo.passwords.v1",
   adminSession: "systio.demo.admin-session.v1",
   roles: "systio.demo.roles.v1",
   cities: "systio.demo.cities.v1",
@@ -198,34 +200,102 @@ export async function demoFindProfileByPhone(phone: string): Promise<Profile | n
   return accounts.find((profile) => profile.phone === phone) ?? null;
 }
 
+export async function demoFindProfileByEmail(email: string): Promise<Profile | null> {
+  const accounts = await demoGetAccounts();
+  const target = email.trim().toLowerCase();
+  return accounts.find((profile) => (profile.email ?? "").toLowerCase() === target) ?? null;
+}
+
+async function demoGetPasswords(): Promise<Record<string, string>> {
+  return readJson<Record<string, string>>(KEYS.passwords, {});
+}
+
+export async function demoCreateAccount(email: string, password: string): Promise<Profile> {
+  const target = email.trim().toLowerCase();
+  const existing = await demoFindProfileByEmail(target);
+  if (existing) throw new Error("An account with this email already exists.");
+
+  const accounts = await demoGetAccounts();
+  const profile: Profile = {
+    id: `demo-user-${Date.now()}-${Math.floor(Math.random() * 9999)}`,
+    phone: null,
+    email: target,
+    name: "",
+    role: "owner",
+    avatar_url: null,
+    free_listing_used: false,
+    created_at: new Date().toISOString(),
+    onboarding_completed: false,
+    phone_verified: false,
+    email_verified: false,
+  };
+  await demoSetAccounts([...accounts, profile]);
+  const passwords = await demoGetPasswords();
+  passwords[target] = password;
+  await writeJson(KEYS.passwords, passwords);
+  await AsyncStorage.setItem(KEYS.pendingEmail, target);
+  return profile;
+}
+
+export async function demoSignIn(email: string, password: string): Promise<Profile> {
+  const target = email.trim().toLowerCase();
+  if (target === DEMO_ADMIN_EMAIL.toLowerCase() && password === DEMO_ADMIN_PASSWORD) {
+    return demoSignInAdmin(DEMO_ADMIN_EMAIL, DEMO_ADMIN_PASSWORD);
+  }
+  const profile = await demoFindProfileByEmail(target);
+  const passwords = await demoGetPasswords();
+  if (!profile || !profile.email_verified || passwords[target] !== password) {
+    throw new Error("Invalid email or password.");
+  }
+  await AsyncStorage.removeItem(KEYS.adminSession);
+  await AsyncStorage.setItem(KEYS.session, profile.id);
+  return profile;
+}
+
+export async function demoSetPassword(email: string, password: string): Promise<void> {
+  const target = email.trim().toLowerCase();
+  const passwords = await demoGetPasswords();
+  passwords[target] = password;
+  await writeJson(KEYS.passwords, passwords);
+}
+
 export async function demoCreateProfile(input: {
   name: string;
-  phone: string;
+  email: string;
   role: AccountRole;
 }): Promise<Profile> {
-  const existing = await demoFindProfileByPhone(input.phone);
+  const target = input.email.trim().toLowerCase();
+  const existing = await demoFindProfileByEmail(target);
   if (existing) {
-    const updated: Profile = { ...existing, name: input.name, role: input.role };
+    const updated: Profile = {
+      ...existing,
+      name: input.name.trim(),
+      role: input.role,
+      email_verified: true,
+      onboarding_completed: true,
+    };
     await demoUpdateProfile(updated);
     await AsyncStorage.setItem(KEYS.session, updated.id);
-    await AsyncStorage.removeItem(KEYS.pendingPhone);
+    await AsyncStorage.removeItem(KEYS.pendingEmail);
     return updated;
   }
 
   const accounts = await demoGetAccounts();
   const profile: Profile = {
     id: `demo-user-${Date.now()}-${Math.floor(Math.random() * 9999)}`,
-    phone: input.phone,
-    email: null,
+    phone: null,
+    email: target,
     name: input.name.trim(),
     role: input.role,
     avatar_url: null,
     free_listing_used: false,
     created_at: new Date().toISOString(),
+    email_verified: true,
+    onboarding_completed: true,
   };
   await demoSetAccounts([...accounts, profile]);
   await AsyncStorage.setItem(KEYS.session, profile.id);
-  await AsyncStorage.removeItem(KEYS.pendingPhone);
+  await AsyncStorage.removeItem(KEYS.pendingEmail);
   return profile;
 }
 
@@ -246,6 +316,11 @@ export async function demoSetPendingPhone(phone: string | null): Promise<void> {
   else await AsyncStorage.removeItem(KEYS.pendingPhone);
 }
 
+export async function demoSetPendingEmail(email: string | null): Promise<void> {
+  if (email) await AsyncStorage.setItem(KEYS.pendingEmail, email);
+  else await AsyncStorage.removeItem(KEYS.pendingEmail);
+}
+
 export async function demoGetPendingPhone(): Promise<string | null> {
   return AsyncStorage.getItem(KEYS.pendingPhone);
 }
@@ -262,7 +337,12 @@ export async function demoSignInAdmin(email: string, password: string): Promise<
 }
 
 export async function demoSignOut(): Promise<void> {
-  await AsyncStorage.multiRemove([KEYS.session, KEYS.adminSession, KEYS.pendingPhone]);
+  await AsyncStorage.multiRemove([
+    KEYS.session,
+    KEYS.adminSession,
+    KEYS.pendingPhone,
+    KEYS.pendingEmail,
+  ]);
 }
 
 export async function demoReset(): Promise<void> {

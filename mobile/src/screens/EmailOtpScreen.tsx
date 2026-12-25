@@ -10,22 +10,27 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { Clock3, RefreshCw, ShieldCheck, Sparkles } from "lucide-react-native";
+import { Clock3, MailCheck, RefreshCw, Sparkles } from "lucide-react-native";
 
 import { BackButton, PrimaryButton } from "../components/Buttons";
 import { OtpInput } from "../components/OtpInput";
 import { colors, radii, spacing } from "../constants/theme";
+import { DEMO_OTP } from "../lib/env";
 import type { AuthStackParamList } from "../navigation/types";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
-import { formatPhone } from "../utils/format";
 
-type Props = NativeStackScreenProps<AuthStackParamList, "Otp">;
+type Props = NativeStackScreenProps<AuthStackParamList, "EmailOtp">;
 
-export function OtpScreen({ navigation, route }: Props) {
+export function EmailOtpScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
-  const { phone } = route.params;
-  const { verifyOtp, requestOtp, isDemo } = useAuth();
+  const { email, purpose } = route.params;
+  const {
+    verifyEmailOtp,
+    resendEmailOtp,
+    requestPasswordReset,
+    isDemo,
+  } = useAuth();
   const { showToast } = useToast();
   const [otp, setOtp] = useState("");
   const [loading, setLoading] = useState(false);
@@ -33,8 +38,10 @@ export function OtpScreen({ navigation, route }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [seconds, setSeconds] = useState(30);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const isReset = purpose === "password_reset";
 
-  useEffect(() => {
+  const startTimer = () => {
+    if (timer.current) clearInterval(timer.current);
     timer.current = setInterval(() => {
       setSeconds((current) => {
         if (current <= 1) {
@@ -44,6 +51,10 @@ export function OtpScreen({ navigation, route }: Props) {
         return current - 1;
       });
     }, 1000);
+  };
+
+  useEffect(() => {
+    startTimer();
     return () => {
       if (timer.current) clearInterval(timer.current);
     };
@@ -57,13 +68,14 @@ export function OtpScreen({ navigation, route }: Props) {
     setError(null);
     setLoading(true);
     try {
-      const result = await verifyOtp(phone, value);
-      if (result.needsProfile) {
-        navigation.replace("RoleSetup");
+      if (isReset) {
+        navigation.navigate("ResetPassword", { email, otp: value });
+        return;
       }
+      await verifyEmailOtp({ email, otp: value });
     } catch (verifyError) {
       const message =
-        verifyError instanceof Error ? verifyError.message : "Could not verify the OTP.";
+        verifyError instanceof Error ? verifyError.message : "Could not verify the code.";
       setError(message);
       showToast(message, "error");
     } finally {
@@ -76,23 +88,15 @@ export function OtpScreen({ navigation, route }: Props) {
     setResending(true);
     setError(null);
     try {
-      await requestOtp(phone);
+      if (isReset) await requestPasswordReset(email);
+      else await resendEmailOtp(email);
       setSeconds(30);
       setOtp("");
-      if (timer.current) clearInterval(timer.current);
-      timer.current = setInterval(() => {
-        setSeconds((current) => {
-          if (current <= 1) {
-            if (timer.current) clearInterval(timer.current);
-            return 0;
-          }
-          return current - 1;
-        });
-      }, 1000);
-      showToast("A new OTP has been sent.", "success");
+      startTimer();
+      showToast("A new code has been sent to your email.", "success");
     } catch (resendError) {
       showToast(
-        resendError instanceof Error ? resendError.message : "Could not resend the OTP.",
+        resendError instanceof Error ? resendError.message : "Could not resend the code.",
         "error"
       );
     } finally {
@@ -116,12 +120,13 @@ export function OtpScreen({ navigation, route }: Props) {
         <BackButton onPress={() => navigation.goBack()} />
 
         <View style={styles.iconCircle}>
-          <ShieldCheck size={26} color={colors.primary} strokeWidth={2} />
+          <MailCheck size={26} color={colors.primary} strokeWidth={2} />
         </View>
-        <Text style={styles.title}>Verify your number</Text>
+        <Text style={styles.title}>
+          {isReset ? "Verify reset code" : "Verify your email"}
+        </Text>
         <Text style={styles.subtitle}>
-          Enter the 6-digit code we sent to{" "}
-          <Text style={styles.phone}>+91 {formatPhone(phone)}</Text>
+          Enter the 6-digit code we emailed to <Text style={styles.email}>{email}</Text>
         </Text>
 
         <View style={styles.otpWrap}>
@@ -139,7 +144,7 @@ export function OtpScreen({ navigation, route }: Props) {
         {isDemo ? (
           <Pressable
             onPress={() => {
-              setOtp("123456");
+              setOtp(DEMO_OTP);
               setError(null);
             }}
             style={styles.demoCard}
@@ -148,7 +153,7 @@ export function OtpScreen({ navigation, route }: Props) {
           >
             <Sparkles size={16} color={colors.goldDeep} />
             <View style={{ flex: 1 }}>
-              <Text style={styles.demoTitle}>Demo OTP: 123456</Text>
+              <Text style={styles.demoTitle}>Demo code: {DEMO_OTP}</Text>
               <Text style={styles.demoBody}>Tap here to fill it automatically.</Text>
             </View>
             <RefreshCw size={14} color={colors.goldDeep} />
@@ -157,7 +162,7 @@ export function OtpScreen({ navigation, route }: Props) {
 
         <View style={styles.actions}>
           <PrimaryButton
-            label="Verify & continue"
+            label={isReset ? "Continue" : "Verify & continue"}
             onPress={() => verify()}
             loading={loading}
             disabled={otp.length !== 6}
@@ -175,7 +180,7 @@ export function OtpScreen({ navigation, route }: Props) {
                 onPress={resend}
                 style={styles.resendButton}
                 accessibilityRole="button"
-                accessibilityLabel="Resend OTP"
+                accessibilityLabel="Resend code"
               >
                 <RefreshCw size={13} color={colors.primary} />
                 <Text style={styles.resendText}>
@@ -188,10 +193,10 @@ export function OtpScreen({ navigation, route }: Props) {
 
         <Pressable
           onPress={() => navigation.goBack()}
-          style={styles.changeNumber}
+          style={styles.changeEmail}
           accessibilityRole="button"
         >
-          <Text style={styles.changeText}>Change mobile number</Text>
+          <Text style={styles.changeText}>Use a different email</Text>
         </Pressable>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -199,14 +204,8 @@ export function OtpScreen({ navigation, route }: Props) {
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: colors.white,
-  },
-  content: {
-    flexGrow: 1,
-    paddingHorizontal: spacing.xl,
-  },
+  root: { flex: 1, backgroundColor: colors.white },
+  content: { flexGrow: 1, paddingHorizontal: spacing.xl },
   iconCircle: {
     width: 58,
     height: 58,
@@ -223,20 +222,9 @@ const styles = StyleSheet.create({
     letterSpacing: -1.2,
     marginTop: 20,
   },
-  subtitle: {
-    fontSize: 13.5,
-    lineHeight: 20,
-    color: colors.muted,
-    marginTop: 9,
-  },
-  phone: {
-    color: colors.ink,
-    fontWeight: "800",
-  },
-  otpWrap: {
-    marginTop: 32,
-    gap: 10,
-  },
+  subtitle: { fontSize: 13.5, lineHeight: 20, color: colors.muted, marginTop: 9 },
+  email: { color: colors.ink, fontWeight: "800" },
+  otpWrap: { marginTop: 32, gap: 10 },
   error: {
     fontSize: 11.5,
     color: colors.danger,
@@ -254,21 +242,9 @@ const styles = StyleSheet.create({
     borderColor: "#F1DDA9",
     marginTop: 22,
   },
-  demoTitle: {
-    fontSize: 11.5,
-    fontWeight: "900",
-    color: colors.goldDeep,
-  },
-  demoBody: {
-    fontSize: 10.5,
-    lineHeight: 15,
-    color: "#7A5A12",
-    marginTop: 2,
-  },
-  actions: {
-    marginTop: 30,
-    gap: 14,
-  },
+  demoTitle: { fontSize: 11.5, fontWeight: "900", color: colors.goldDeep },
+  demoBody: { fontSize: 10.5, lineHeight: 15, color: "#7A5A12", marginTop: 2 },
+  actions: { marginTop: 30, gap: 14 },
   resendRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -276,28 +252,10 @@ const styles = StyleSheet.create({
     gap: 5,
     minHeight: 32,
   },
-  resendMuted: {
-    fontSize: 11.5,
-    color: colors.faint,
-    fontWeight: "600",
-  },
-  resendButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingVertical: 6,
-  },
-  resendText: {
-    fontSize: 12,
-    color: colors.primary,
-    fontWeight: "800",
-  },
-  changeNumber: {
-    alignSelf: "center",
-    marginTop: "auto",
-    paddingTop: 30,
-    paddingVertical: 10,
-  },
+  resendMuted: { fontSize: 11.5, color: colors.faint, fontWeight: "600" },
+  resendButton: { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 6 },
+  resendText: { fontSize: 12, color: colors.primary, fontWeight: "800" },
+  changeEmail: { alignSelf: "center", marginTop: "auto", paddingTop: 30, paddingVertical: 10 },
   changeText: {
     fontSize: 12,
     color: colors.muted,

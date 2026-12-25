@@ -19,7 +19,6 @@ import type { AuthStackParamList } from "../navigation/types";
 import type { AccountRole } from "../types";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
-import { formatPhone } from "../utils/format";
 
 type Props = NativeStackScreenProps<AuthStackParamList, "RoleSetup">;
 
@@ -52,7 +51,7 @@ const ROLES: {
 
 export function RoleSetupScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
-  const { saveProfile, pendingPhone, signOut, isDemo } = useAuth();
+  const { saveProfile, pendingEmail, signOut, isDemo } = useAuth();
   const { showToast } = useToast();
   const [name, setName] = useState("");
   const [role, setRole] = useState<AccountRole>("owner");
@@ -100,10 +99,10 @@ export function RoleSetupScreen({ navigation }: Props) {
           any time from your profile.
         </Text>
 
-        {pendingPhone ? (
+        {pendingEmail ? (
           <View style={styles.phoneLine}>
-            <Text style={styles.phoneMuted}>Verified number</Text>
-            <Text style={styles.phoneValue}>+91 {formatPhone(pendingPhone)}</Text>
+            <Text style={styles.phoneMuted}>Verified email</Text>
+            <Text style={styles.phoneValue}>{pendingEmail}</Text>
           </View>
         ) : null}
 
@@ -180,7 +179,7 @@ export function RoleSetupScreen({ navigation }: Props) {
             style={styles.change}
             accessibilityRole="button"
           >
-            <Text style={styles.changeText}>Use a different number</Text>
+            <Text style={styles.changeText}>Sign out</Text>
           </Pressable>
         </View>
       </ScrollView>

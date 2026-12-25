@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { BadgeCheck, MapPin, ShieldCheck, ChevronRight, Sparkles } from "lucide-react-native";
+import { BadgeCheck, MapPin, ShieldCheck, ChevronRight, Sparkles, Mail, UserPlus } from "lucide-react-native";
 
 import { BrandLockup } from "../components/Brand";
 import { colors, radii, brandGradient, spacing } from "../constants/theme";
@@ -75,9 +75,9 @@ export function WelcomeScreen({ navigation }: Props) {
         </View>
 
         <Pressable
-          onPress={() => navigation.navigate("Phone")}
+          onPress={() => navigation.navigate("SignIn")}
           accessibilityRole="button"
-          accessibilityLabel="Continue with mobile number"
+          accessibilityLabel="Sign in with email"
           style={({ pressed }) => [styles.ctaWrap, { opacity: pressed ? 0.9 : 1 }]}
         >
           <LinearGradient
@@ -86,10 +86,20 @@ export function WelcomeScreen({ navigation }: Props) {
             end={{ x: 1, y: 0 }}
             style={styles.cta}
           >
-            <PhoneIcon />
-            <Text style={styles.ctaText}>Continue with mobile number</Text>
+            <Mail size={18} color={colors.white} />
+            <Text style={styles.ctaText}>Sign in</Text>
             <ChevronRight size={18} color={colors.white} />
           </LinearGradient>
+        </Pressable>
+
+        <Pressable
+          onPress={() => navigation.navigate("SignUp")}
+          accessibilityRole="button"
+          accessibilityLabel="Create an account"
+          style={({ pressed }) => [styles.secondaryCta, { opacity: pressed ? 0.9 : 1 }]}
+        >
+          <UserPlus size={17} color={colors.primary} />
+          <Text style={styles.secondaryCtaText}>Create an account</Text>
         </Pressable>
 
         <Pressable
@@ -106,15 +116,6 @@ export function WelcomeScreen({ navigation }: Props) {
           By continuing you agree to our Terms of Service and Privacy Policy.
         </Text>
       </View>
-    </View>
-  );
-}
-
-function PhoneIcon() {
-  return (
-    <View style={styles.phoneIcon}>
-      <View style={styles.phoneIconDot} />
-      <View style={styles.phoneIconBar} />
     </View>
   );
 }
@@ -248,29 +249,21 @@ const styles = StyleSheet.create({
     fontSize: 14.5,
     fontWeight: "800",
   },
-  phoneIcon: {
-    width: 18,
-    height: 26,
-    borderRadius: 5,
-    borderWidth: 1.6,
-    borderColor: colors.white,
+  secondaryCta: {
+    flexDirection: "row",
     alignItems: "center",
-    paddingTop: 4,
-    gap: 3,
+    justifyContent: "center",
+    gap: 8,
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+    borderRadius: radii.md,
+    paddingVertical: 14,
+    marginTop: 10,
   },
-  phoneIconDot: {
-    width: 3,
-    height: 3,
-    borderRadius: 2,
-    backgroundColor: colors.white,
-  },
-  phoneIconBar: {
-    width: 8,
-    height: 1.5,
-    backgroundColor: colors.white,
-    position: "absolute",
-    bottom: 3,
-    borderRadius: 1,
+  secondaryCtaText: {
+    color: colors.primary,
+    fontSize: 14,
+    fontWeight: "800",
   },
   adminLink: {
     flexDirection: "row",

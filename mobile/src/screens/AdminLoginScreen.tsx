@@ -147,8 +147,8 @@ export function AdminLoginScreen({ navigation }: Props) {
             ) : null}
 
             <Text style={styles.note}>
-              Normal user OTP login cannot open this area. Admin accounts are created by
-              SystIO Land operators only.
+              Normal user email and password accounts cannot open this area. Admin accounts are
+              created by SystIO Land operators only.
             </Text>
           </View>
 

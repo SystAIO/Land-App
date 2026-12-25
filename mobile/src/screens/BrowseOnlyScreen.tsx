@@ -67,7 +67,7 @@ export function BrowseOnlyScreen() {
             <Text style={styles.switchCardTitle}>Switch to start listing</Text>
           </View>
           <Text style={styles.switchCardBody}>
-            Your name, phone number and saved properties carry over. You can switch back to a
+            Your name, email and saved properties carry over. You can switch back to a
             browser account any time from your profile.
           </Text>
         </View>

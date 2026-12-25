@@ -6,7 +6,9 @@ import config from '../config';
 export interface AuthTokenPayload extends JwtPayload {
   sub: string;
   role: string;
-  phone: string | null;
+  email?: string | null;
+  /** Present only in legacy tokens issued before email auth. */
+  phone?: string | null;
 }
 
 /** Constant-time comparison (hashed first so length doesn't leak). */
