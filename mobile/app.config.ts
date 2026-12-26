@@ -52,7 +52,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     favicon: "./assets/favicon.png",
   },
   plugins: [
-    "./plugins/withCleartextTraffic.js",
     "expo-asset",
     "expo-status-bar",
     [
