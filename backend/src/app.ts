@@ -11,6 +11,7 @@ import favoritesRouter from './routes/favorites';
 import paymentsRouter, { webhookHandler } from './routes/payments';
 import adminRouter from './routes/admin';
 import citiesRouter from './routes/cities';
+import geocodeRouter from './routes/geocode';
 import uploadsRouter from './routes/uploads';
 
 const app = express();
@@ -40,6 +41,7 @@ app.use('/auth', authRouter);
 app.use(profileCompatRouter); // GET /profile alias used by the mobile app
 app.use('/listings', listingsRouter);
 app.use('/cities', citiesRouter);
+app.use('/geocode', geocodeRouter);
 app.use('/favorites', favoritesRouter);
 app.use('/', paymentsRouter); // exposes /listings/:id/submit, /payments/verify, /payments/history
 app.use('/admin', adminRouter);

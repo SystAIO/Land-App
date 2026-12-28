@@ -66,6 +66,20 @@ type NominatimResult = {
   address?: NominatimAddress;
 };
 
+const API_BASE = (process.env.EXPO_PUBLIC_API_BASE_URL ?? "").replace(/\/$/, "");
+
+/** Route geocoding through our backend so devices with restricted DNS still work. */
+function geocodeFetch(path: string): Promise<Response> {
+  if (API_BASE) return fetch(`${API_BASE}${path}`);
+  return fetch(`https://nominatim.openstreetmap.org${path}`, {
+    headers: {
+      "User-Agent": "SystIO-Land/1.0 (contact@systio.land)",
+      Referer: "https://systio.land/",
+      "Accept-Language": "en",
+    },
+  });
+}
+
 type Props = {
   latitude: number | null;
   longitude: number | null;
@@ -224,17 +238,8 @@ export function LocationPicker({
       if (sinceLast < 1200) return;
       lastReverseAt.current = Date.now();
       try {
-        const response = await fetch(
-          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=18&countrycodes=in&accept-language=en&lat=${lat.toFixed(
-            6
-          )}&lon=${lng.toFixed(6)}`,
-          {
-            headers: {
-              "User-Agent": "SystIO-Land/1.0 (contact@systio.land)",
-              Referer: "https://systio.land/",
-              "Accept-Language": "en",
-            },
-          }
+        const response = await geocodeFetch(
+          `/geocode/reverse?lat=${lat.toFixed(6)}&lon=${lng.toFixed(6)}`
         );
         if (!response.ok) return;
         const data = (await response.json()) as {
@@ -313,17 +318,8 @@ export function LocationPicker({
     setNotice(null);
     setResults([]);
     try {
-      const response = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=in&limit=5&q=${encodeURIComponent(
-          term
-        )}`,
-        {
-          headers: {
-            "User-Agent": "SystIO-Land/1.0 (contact@systio.land)",
-            Referer: "https://systio.land/",
-            "Accept-Language": "en",
-          },
-        }
+      const response = await geocodeFetch(
+        `/geocode/search?q=${encodeURIComponent(term)}`
       );
       if (response.status === 429) {
         setNotice("Search is busy right now. Wait a moment and try again.");
