@@ -64,29 +64,38 @@ const INDIA_CAMERA = {
   heading: 0,
 };
 
+/** Sample prices shown as red price-tag pins during the India intro animation. */
 const INTRO_PINS = [
-  { latitude: 28.61, longitude: 77.21 },
-  { latitude: 26.91, longitude: 75.79 },
-  { latitude: 26.85, longitude: 80.95 },
-  { latitude: 25.59, longitude: 85.14 },
-  { latitude: 25.24, longitude: 86.98 },
-  { latitude: 22.57, longitude: 88.36 },
-  { latitude: 21.15, longitude: 79.09 },
-  { latitude: 23.26, longitude: 77.4 },
-  { latitude: 19.08, longitude: 72.88 },
-  { latitude: 18.52, longitude: 73.86 },
-  { latitude: 23.02, longitude: 72.57 },
-  { latitude: 17.39, longitude: 78.49 },
-  { latitude: 13.08, longitude: 80.27 },
-  { latitude: 12.97, longitude: 77.59 },
-  { latitude: 9.93, longitude: 76.27 },
-  { latitude: 26.14, longitude: 91.74 },
+  { latitude: 28.61, longitude: 77.21, price: 12500000 },
+  { latitude: 26.91, longitude: 75.79, price: 4800000 },
+  { latitude: 26.85, longitude: 80.95, price: 7200000 },
+  { latitude: 25.59, longitude: 85.14, price: 3500000 },
+  { latitude: 25.24, longitude: 86.98, price: 24000000 },
+  { latitude: 22.57, longitude: 88.36, price: 8500000 },
+  { latitude: 21.15, longitude: 79.09, price: 6200000 },
+  { latitude: 23.26, longitude: 77.4, price: 4500000 },
+  { latitude: 19.08, longitude: 72.88, price: 11000000 },
+  { latitude: 18.52, longitude: 73.86, price: 5500000 },
+  { latitude: 23.02, longitude: 72.57, price: 3800000 },
+  { latitude: 17.39, longitude: 78.49, price: 9200000 },
+  { latitude: 13.08, longitude: 80.27, price: 16000000 },
+  { latitude: 12.97, longitude: 77.59, price: 6800000 },
+  { latitude: 9.93, longitude: 76.27, price: 4200000 },
+  { latitude: 26.14, longitude: 91.74, price: 19000000 },
 ];
 
 /** Set once per app launch so returning to the tab is fast. */
 let introPlayedThisLaunch = false;
 
-function IntroPin({ delay, opacity }: { delay: number; opacity: Animated.Value }) {
+function IntroPin({
+  delay,
+  opacity,
+  priceLabel,
+}: {
+  delay: number;
+  opacity: Animated.Value;
+  priceLabel: string;
+}) {
   const scale = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -103,8 +112,14 @@ function IntroPin({ delay, opacity }: { delay: number; opacity: Animated.Value }
 
   return (
     <Animated.View style={[styles.introPinWrap, { opacity, transform: [{ scale }] }]}>
-      <View style={styles.introPinRing} />
-      <Text style={styles.introPinEmoji}>📍</Text>
+      <View pointerEvents="none">
+        <View style={styles.pinWrap}>
+          <View style={styles.pin}>
+            <Text style={styles.pinText}>{priceLabel}</Text>
+          </View>
+          <View style={styles.pinCaret} />
+        </View>
+      </View>
     </Animated.View>
   );
 }
@@ -400,7 +415,11 @@ export function ExploreScreen({ navigation, route }: Props) {
                 anchor={{ x: 0.5, y: 1 }}
                 tracksViewChanges
               >
-                <IntroPin delay={index * 55} opacity={introPinsOpacity} />
+                <IntroPin
+                  delay={index * 55}
+                  opacity={introPinsOpacity}
+                  priceLabel={formatShortPrice(pin.price)}
+                />
               </Marker>
             ))
           : null}
@@ -418,10 +437,24 @@ export function ExploreScreen({ navigation, route }: Props) {
                   anchor={{ x: 0.5, y: 1 }}
                   tracksViewChanges={false}
                 >
-                  {/* Static 📍 location pointer; price stays in the detail sheet. */}
+                  {/* The tag is static and fully opaque from the first render.
+                      An animated opacity here is captured stale by react-native-maps
+                      (the pin only refreshed after a tap re-snapshot). */}
                   <View pointerEvents="none">
-                    <View style={[styles.pinBadge, own && styles.pinBadgeOwn]}>
-                      <Text style={styles.pinEmoji}>📍</Text>
+                    <View style={styles.pinWrap}>
+                      <View style={[styles.pin, own && styles.pinOwn]}>
+                        <Text style={[styles.pinText, own && styles.pinOwnText]}>
+                          {own
+                            ? `${formatShortPrice(property.price)} · ${
+                                property.status === "draft" ? "Draft" : "Pending"
+                              }`
+                            : formatShortPrice(property.price)}
+                        </Text>
+                        {property.listing_type === "rent" ? (
+                          <Text style={styles.pinRent}>/mo</Text>
+                        ) : null}
+                      </View>
+                      <View style={[styles.pinCaret, own && styles.pinCaretOwn]} />
                     </View>
                   </View>
                 </Marker>
@@ -483,7 +516,7 @@ export function ExploreScreen({ navigation, route }: Props) {
           ) : null}
           <Animated.View style={[styles.introCaption, { opacity: globeOpacity }]}>
             <Text style={styles.introCaptionText}>EXPLORE INDIA</Text>
-            <Text style={styles.introCaptionSub}>Finding properties near you… · v18</Text>
+            <Text style={styles.introCaptionSub}>Finding properties near you… · v19</Text>
           </Animated.View>
           <Pressable
             onPress={finishIntro}
@@ -780,26 +813,7 @@ const styles = StyleSheet.create({
     color: colors.white,
   },
   introPinWrap: {
-    width: 40,
-    height: 40,
     alignItems: "center",
-    justifyContent: "center",
-  },
-  introPinEmoji: {
-    fontSize: 30,
-    lineHeight: 34,
-    textShadowColor: "rgba(0,0,0,0.45)",
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 4,
-  },
-  introPinRing: {
-    position: "absolute",
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    borderWidth: 1.5,
-    borderColor: "rgba(255,255,255,0.75)",
-    backgroundColor: "rgba(255,255,255,0.18)",
   },
   top: {
     position: "absolute",
@@ -873,28 +887,56 @@ const styles = StyleSheet.create({
   controlActive: {
     backgroundColor: "#E5484D",
   },
-  pinBadge: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: "rgba(255,255,255,0.92)",
-    borderWidth: 1.5,
-    borderColor: "rgba(255,255,255,0.95)",
+  pinWrap: {
     alignItems: "center",
-    justifyContent: "center",
+  },
+  pin: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    gap: 1,
+    backgroundColor: "#E5484D",
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: "#FFFFFF",
+    paddingHorizontal: 8,
+    paddingVertical: 5,
     shadowColor: "#000",
-    shadowOpacity: 0.22,
+    shadowOpacity: 0.18,
     shadowRadius: 5,
     shadowOffset: { width: 0, height: 3 },
     elevation: 4,
   },
-  pinBadgeOwn: {
+  pinOwn: {
     backgroundColor: colors.goldSoft,
     borderColor: colors.goldDeep,
   },
-  pinEmoji: {
-    fontSize: 27,
-    lineHeight: 30,
+  pinOwnText: {
+    color: colors.goldDeep,
+  },
+  pinText: {
+    fontSize: 11,
+    fontWeight: "900",
+    color: colors.white,
+    letterSpacing: -0.2,
+  },
+  pinRent: {
+    fontSize: 7.5,
+    fontWeight: "700",
+    color: colors.white,
+  },
+  pinCaret: {
+    width: 0,
+    height: 0,
+    borderLeftWidth: 5,
+    borderRightWidth: 5,
+    borderTopWidth: 6,
+    borderLeftColor: "transparent",
+    borderRightColor: "transparent",
+    borderTopColor: "#E5484D",
+    marginTop: -1,
+  },
+  pinCaretOwn: {
+    borderTopColor: colors.goldSoft,
   },
   emptyOverlay: {
     position: "absolute",
