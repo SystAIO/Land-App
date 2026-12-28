@@ -89,13 +89,19 @@ export function IndiaStaticMap({ opacity }: { opacity: Animated.Value }) {
             key={`${pin.city}-${index}`}
             style={[
               styles.pinAnchor,
-              { left: offsetX + p.x - 60, top: offsetY + p.y - 36 },
+              {
+                left: offsetX + p.x * fit - 55,
+                top: offsetY + p.y * fit - 44,
+              },
             ]}
           >
-            <View style={styles.pricePin}>
-              <Text style={styles.pricePinText}>{pin.price}</Text>
+            <View style={styles.pricePill}>
+              <Text style={styles.pricePillText}>{pin.price}</Text>
             </View>
-            <View style={styles.pricePinCaret} />
+            <View style={styles.pinHead}>
+              <View style={styles.pinDot} />
+            </View>
+            <View style={styles.pinTip} />
           </View>
         );
       })}
@@ -111,39 +117,56 @@ const styles = StyleSheet.create({
   mapImage: { position: "absolute" },
   pinAnchor: {
     position: "absolute",
-    width: 120,
+    width: 110,
     alignItems: "center",
     zIndex: 2,
   },
-  pricePin: {
-    backgroundColor: "#E5484D",
-    borderRadius: 9,
-    borderWidth: 1.5,
+  pricePill: {
+    backgroundColor: "#C62828",
+    borderRadius: 6,
+    borderWidth: 1,
     borderColor: "#FFFFFF",
-    paddingHorizontal: 8,
-    paddingVertical: 5,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    marginBottom: 2,
     shadowColor: "#000",
-    shadowOpacity: 0.22,
-    shadowRadius: 5,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 4,
+    shadowOpacity: 0.25,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
   },
-  pricePinText: {
-    fontSize: 11,
+  pricePillText: {
+    fontSize: 9.5,
     fontWeight: "900",
     color: "#FFFFFF",
     letterSpacing: -0.2,
   },
-  pricePinCaret: {
+  pinHead: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: "#E5484D",
+    borderWidth: 1.5,
+    borderColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pinDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: "#FFFFFF",
+  },
+  pinTip: {
     width: 0,
     height: 0,
     borderLeftWidth: 5,
     borderRightWidth: 5,
-    borderTopWidth: 6,
+    borderTopWidth: 7,
     borderLeftColor: "transparent",
     borderRightColor: "transparent",
     borderTopColor: "#E5484D",
-    marginTop: -1,
+    marginTop: -2,
   },
   caption: { position: "absolute", left: 0, right: 0, alignItems: "center" },
   captionMain: {
