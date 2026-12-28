@@ -72,7 +72,8 @@ export function EmailOtpScreen({ navigation, route }: Props) {
         navigation.navigate("ResetPassword", { email, otp: value });
         return;
       }
-      await verifyEmailOtp({ email, otp: value });
+      const result = await verifyEmailOtp({ email, otp: value });
+      if (result.needsProfile) navigation.replace("RoleSetup");
     } catch (verifyError) {
       const message =
         verifyError instanceof Error ? verifyError.message : "Could not verify the code.";

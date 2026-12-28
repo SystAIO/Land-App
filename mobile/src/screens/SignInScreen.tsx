@@ -39,7 +39,8 @@ export function SignInScreen({ navigation }: Props) {
     setError(null);
     setLoading(true);
     try {
-      await signIn({ email: email.trim(), password });
+      const result = await signIn({ email: email.trim(), password });
+      if (result.needsProfile) navigation.replace("RoleSetup");
     } catch (signInError) {
       const message =
         signInError instanceof Error ? signInError.message : "Could not sign in.";

@@ -175,11 +175,30 @@ router.post(
         .json({ error: 'Password must be between 8 and 128 characters.' });
     }
 
-    const { rows: existing } = await query<{ id: string }>(
-      'SELECT id FROM public.profiles WHERE lower(email) = $1',
-      [email]
-    );
+    const { rows: existing } = await query<{
+      id: string;
+      email_verified: boolean;
+      name: string | null;
+    }>('SELECT id, email_verified, name FROM public.profiles WHERE lower(email) = $1', [email]);
     if (existing.length > 0) {
+      // An unfinished sign-up can resume by receiving a fresh code instead of
+      // dead-ending on "account already exists".
+      if (!existing[0].email_verified) {
+        try {
+          await issueOtp(email, 'email_verification', existing[0].name);
+          return res.status(202).json({
+            message: 'We sent a new 6-digit verification code to your email.',
+            email,
+            requiresVerification: true,
+          });
+        } catch (err) {
+          const status = (err as { status?: number }).status ?? 500;
+          if (status === 429) {
+            return res.status(429).json({ error: 'Please wait a minute before requesting another code.' });
+          }
+          return res.status(502).json({ error: 'Could not send the verification email. Please try again.' });
+        }
+      }
       return res
         .status(409)
         .json({ error: 'An account with this email already exists. Try signing in.' });

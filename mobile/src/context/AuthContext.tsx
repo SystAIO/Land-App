@@ -30,8 +30,8 @@ type AuthContextValue = {
   isAdmin: boolean;
   signUp: (input: { email: string; password: string }) => Promise<void>;
   resendEmailOtp: (email: string) => Promise<void>;
-  verifyEmailOtp: (input: { email: string; otp: string }) => Promise<void>;
-  signIn: (input: { email: string; password: string }) => Promise<void>;
+  verifyEmailOtp: (input: { email: string; otp: string }) => Promise<{ needsProfile: boolean }>;
+  signIn: (input: { email: string; password: string }) => Promise<{ needsProfile: boolean }>;
   requestPasswordReset: (email: string) => Promise<void>;
   resetPassword: (input: {
     email: string;
@@ -220,7 +220,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await demoSetSession(verified.id);
         setPendingEmail(email);
         applyProfile(verified);
-        return;
+        return {
+          needsProfile: verified.name.trim().length === 0 || !verified.onboarding_completed,
+        };
       }
 
       const { token: nextToken, profile } = await apiFetch<{
@@ -232,8 +234,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         auth: false,
       });
       await setToken(nextToken);
+      const next = mapProfile(profile);
       setPendingEmail(email);
-      applyProfile(mapProfile(profile));
+      applyProfile(next);
+      return { needsProfile: next.name.trim().length === 0 || !next.onboarding_completed };
     },
     [applyProfile]
   );
@@ -246,7 +250,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const { demoSignIn } = await import("../services/demoStore");
         const signedIn = await demoSignIn(email, input.password);
         applyProfile(signedIn);
-        return;
+        return {
+          needsProfile: signedIn.name.trim().length === 0 || !signedIn.onboarding_completed,
+        };
       }
 
       const { token: nextToken, profile } = await apiFetch<{
@@ -258,7 +264,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         auth: false,
       });
       await setToken(nextToken);
-      applyProfile(mapProfile(profile));
+      const next = mapProfile(profile);
+      applyProfile(next);
+      return { needsProfile: next.name.trim().length === 0 || !next.onboarding_completed };
     },
     [applyProfile]
   );

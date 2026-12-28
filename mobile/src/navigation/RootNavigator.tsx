@@ -11,7 +11,7 @@ import { UserNavigator } from "./UserNavigator";
 import { AdminNavigator } from "./AdminNavigator";
 
 export function RootNavigator() {
-  const { ready, profile, pendingEmail, needsProfile } = useAuth();
+  const { ready, profile, needsProfile } = useAuth();
 
   if (!ready) {
     return (
@@ -39,22 +39,13 @@ export function RootNavigator() {
     return <AdminNavigator />;
   }
 
-  if (profile && needsProfile) {
-    // Key forces a fresh auth stack so React Navigation honours initialRouteName.
-    return <AuthNavigator key="auth-role-setup" initialRouteName="RoleSetup" />;
-  }
-
-  if (profile) {
+  if (profile && !needsProfile) {
     return <UserNavigator />;
   }
 
-  const needsOnboarding = needsProfile && Boolean(pendingEmail);
-  return (
-    <AuthNavigator
-      key={needsOnboarding ? "auth-role-setup-guest" : "auth-welcome"}
-      initialRouteName={needsOnboarding ? "RoleSetup" : "Welcome"}
-    />
-  );
+  // Keep one stable auth stack. SignIn/EmailOtp explicitly navigate to RoleSetup
+  // when onboarding is incomplete, avoiding navigator remount race conditions.
+  return <AuthNavigator key="auth-root" initialRouteName="Welcome" />;
 }
 
 const styles = StyleSheet.create({

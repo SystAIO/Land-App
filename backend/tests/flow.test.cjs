@@ -603,12 +603,13 @@ test('seller -> admin -> buyer flow (test data only)', async (t) => {
     assert.equal(signup.status, 201, JSON.stringify(signup.body));
     assert.equal(signup.body.requiresVerification, true);
 
+    // Unverified duplicate signup triggers a throttled resend (429) rather than a dead-end 409.
     const duplicate = await api('/auth/signup', {
       method: 'POST',
       body: { email, password: TEST_PASSWORD },
       token: null,
     });
-    assert.equal(duplicate.status, 409);
+    assert.equal(duplicate.status, 429);
 
     const unverifiedLogin = await api('/auth/login', {
       method: 'POST',
@@ -647,6 +648,13 @@ test('seller -> admin -> buyer flow (test data only)', async (t) => {
       token: null,
     });
     assert.equal(badLogin.status, 401);
+
+    const alreadyExists = await api('/auth/signup', {
+      method: 'POST',
+      body: { email, password: TEST_PASSWORD },
+      token: null,
+    });
+    assert.equal(alreadyExists.status, 409, 'verified account cannot sign up again');
 
     const login = await api('/auth/login', {
       method: 'POST',
