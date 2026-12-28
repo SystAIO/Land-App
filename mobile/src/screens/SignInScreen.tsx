@@ -90,7 +90,6 @@ export function SignInScreen({ navigation }: Props) {
               setEmail(text);
               setError(null);
             }}
-            error={error}
             autoFocus
             returnKeyType="next"
           />
@@ -107,6 +106,7 @@ export function SignInScreen({ navigation }: Props) {
             }}
             returnKeyType="done"
             onSubmitEditing={handleSignIn}
+            error={error}
           />
           <Pressable
             onPress={() => navigation.navigate("ForgotPassword")}

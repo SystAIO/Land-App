@@ -40,16 +40,19 @@ export function RootNavigator() {
   }
 
   if (profile && needsProfile) {
-    return <AuthNavigator initialRouteName="RoleSetup" />;
+    // Key forces a fresh auth stack so React Navigation honours initialRouteName.
+    return <AuthNavigator key="auth-role-setup" initialRouteName="RoleSetup" />;
   }
 
   if (profile) {
     return <UserNavigator />;
   }
 
+  const needsOnboarding = needsProfile && Boolean(pendingEmail);
   return (
     <AuthNavigator
-      initialRouteName={needsProfile && pendingEmail ? "RoleSetup" : "Welcome"}
+      key={needsOnboarding ? "auth-role-setup-guest" : "auth-welcome"}
+      initialRouteName={needsOnboarding ? "RoleSetup" : "Welcome"}
     />
   );
 }

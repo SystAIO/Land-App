@@ -15,6 +15,10 @@ import uploadsRouter from './routes/uploads';
 
 const app = express();
 
+// nginx is the single reverse-proxy hop in front of Express; trusting it lets
+// express-rate-limit use the real client IP instead of 127.0.0.1 for everyone.
+app.set('trust proxy', 1);
+
 app.use(helmet());
 app.use(cors({ origin: config.corsOrigin, credentials: true }));
 
