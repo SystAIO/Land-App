@@ -1,9 +1,8 @@
 import React from "react";
 import { Animated, Dimensions, Image, StyleSheet, Text, View } from "react-native";
-import { Circle, Svg } from "react-native-svg";
 
 /**
- * Demo-only intro layer: the fixed "Google Earth" India image with red pins.
+ * Demo-only intro layer: the fixed "Google Earth" India image with red price-tag pins.
  * It is purely decorative — no pins are tappable. Real, city-wise listings are
  * shown afterwards on the live Explore map.
  *
@@ -68,6 +67,14 @@ function makeDemoPins(count: number) {
 }
 
 const DEMO_PINS = makeDemoPins(36);
+
+/** Price labels in lakhs / crores for the red price-tag pins. */
+const PRICE_LABELS = [
+  "₹45 L", "₹1.2 Cr", "₹68 L", "₹35 L", "₹2.4 Cr", "₹85 L",
+  "₹62 L", "₹48 L", "₹1.1 Cr", "₹55 L", "₹38 L", "₹92 L",
+  "₹1.6 Cr", "₹72 L", "₹42 L", "₹1.9 Cr", "₹58 L", "₹3.1 Cr",
+];
+
 const screen = Dimensions.get("window");
 const fit = Math.max(screen.width / IMAGE_SIZE, screen.height / IMAGE_SIZE);
 const width = IMAGE_SIZE * fit;
@@ -86,25 +93,25 @@ export function IndiaStaticMap({ opacity }: { opacity: Animated.Value }) {
         resizeMode="cover"
         style={[styles.mapImage, { width, height, left: offsetX, top: offsetY }]}
       />
-      <Svg
-        viewBox={`0 0 ${IMAGE_SIZE} ${IMAGE_SIZE}`}
-        style={[styles.svg, { width, height, left: offsetX, top: offsetY }]}
-      >
-        {DEMO_PINS.map((pin, index) => {
-          const p = toPixel(pin.latitude, pin.longitude);
-          return (
-            <Circle
-              key={`demo-${index}`}
-              cx={p.x}
-              cy={p.y}
-              r={12}
-              fill="#E5484D"
-              stroke="#FFFFFF"
-              strokeWidth={4}
-            />
-          );
-        })}
-      </Svg>
+      {DEMO_PINS.map((pin, index) => {
+        const p = toPixel(pin.latitude, pin.longitude);
+        return (
+          <View
+            key={`demo-${index}`}
+            style={[
+              styles.pinAnchor,
+              { left: offsetX + p.x - 60, top: offsetY + p.y - 36 },
+            ]}
+          >
+            <View style={styles.pricePin}>
+              <Text style={styles.pricePinText}>
+                {PRICE_LABELS[index % PRICE_LABELS.length]}
+              </Text>
+            </View>
+            <View style={styles.pricePinCaret} />
+          </View>
+        );
+      })}
       <View style={[styles.caption, { bottom: 28 }]}>
         <Text style={styles.captionMain}>INDIA</Text>
         <Text style={styles.captionSub}>{DEMO_PINS.length} locations across India</Text>
@@ -115,7 +122,42 @@ export function IndiaStaticMap({ opacity }: { opacity: Animated.Value }) {
 
 const styles = StyleSheet.create({
   mapImage: { position: "absolute" },
-  svg: { position: "absolute" },
+  pinAnchor: {
+    position: "absolute",
+    width: 120,
+    alignItems: "center",
+    zIndex: 2,
+  },
+  pricePin: {
+    backgroundColor: "#E5484D",
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: "#FFFFFF",
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    shadowColor: "#000",
+    shadowOpacity: 0.22,
+    shadowRadius: 5,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 4,
+  },
+  pricePinText: {
+    fontSize: 11,
+    fontWeight: "900",
+    color: "#FFFFFF",
+    letterSpacing: -0.2,
+  },
+  pricePinCaret: {
+    width: 0,
+    height: 0,
+    borderLeftWidth: 5,
+    borderRightWidth: 5,
+    borderTopWidth: 6,
+    borderLeftColor: "transparent",
+    borderRightColor: "transparent",
+    borderTopColor: "#E5484D",
+    marginTop: -1,
+  },
   caption: { position: "absolute", left: 0, right: 0, alignItems: "center" },
   captionMain: {
     color: "#FFFFFF",
