@@ -17,9 +17,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   scheme: "systioland",
   extra: {
     eas: {
-      projectId: "2776821d-305f-4e17-896d-e39803e2f8d4",
+      projectId: "528d8ea5-d0d1-4e7e-933c-12e6b79f233c",
     },
   },
+
   icon: "./assets/icon.png",
   ios: {
     supportsTablet: false,
