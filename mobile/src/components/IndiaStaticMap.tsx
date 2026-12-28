@@ -14,16 +14,44 @@ const ZOOM = 5;
 const MIN_X = 21;
 const MIN_Y = 12;
 
-const INDIA_OUTLINE: [number, number][] = [
-  [35.6, 74.5], [35.6, 78.5], [33.0, 79.5], [32.5, 80.5], [30.5, 80.0],
-  [29.0, 81.5], [28.5, 83.5], [28.0, 86.0], [27.5, 88.5], [27.0, 91.0],
-  [28.0, 94.0], [27.5, 96.5], [26.0, 97.0], [25.0, 95.0], [24.0, 92.5],
-  [23.5, 90.0], [22.0, 89.0], [21.0, 88.5], [20.0, 87.0], [19.0, 85.0],
-  [18.0, 83.0], [16.0, 81.0], [14.0, 80.0], [12.0, 79.5], [10.0, 78.5],
-  [8.1, 77.5], [9.5, 76.0], [11.0, 75.5], [13.0, 74.5], [15.0, 73.5],
-  [17.0, 73.0], [19.0, 72.5], [21.0, 71.0], [22.5, 70.0], [23.5, 68.5],
-  [24.5, 69.5], [25.5, 71.5], [27.0, 73.0], [28.5, 74.0], [30.0, 74.5],
-  [32.0, 74.5], [34.0, 74.0],
+/** 36 real Indian cities/state capitals spread across every state and UT. */
+const DEMO_PINS = [
+  { city: "Srinagar", latitude: 34.0837, longitude: 74.7973, price: "₹58 L" },
+  { city: "Shimla", latitude: 31.1048, longitude: 77.1734, price: "₹85 L" },
+  { city: "Amritsar", latitude: 31.6340, longitude: 74.8723, price: "₹55 L" },
+  { city: "Dehradun", latitude: 30.3165, longitude: 78.0322, price: "₹72 L" },
+  { city: "Delhi", latitude: 28.6139, longitude: 77.2090, price: "₹2.4 Cr" },
+  { city: "Jaipur", latitude: 26.9124, longitude: 75.7873, price: "₹92 L" },
+  { city: "Jodhpur", latitude: 26.2389, longitude: 73.0243, price: "₹48 L" },
+  { city: "Jaisalmer", latitude: 26.9157, longitude: 70.9322, price: "₹42 L" },
+  { city: "Lucknow", latitude: 26.8467, longitude: 80.9462, price: "₹78 L" },
+  { city: "Varanasi", latitude: 25.3176, longitude: 82.9739, price: "₹62 L" },
+  { city: "Patna", latitude: 25.5941, longitude: 85.1376, price: "₹55 L" },
+  { city: "Siliguri", latitude: 26.7271, longitude: 88.3953, price: "₹45 L" },
+  { city: "Gangtok", latitude: 27.3389, longitude: 88.6065, price: "₹68 L" },
+  { city: "Guwahati", latitude: 26.1445, longitude: 91.7362, price: "₹75 L" },
+  { city: "Shillong", latitude: 25.5788, longitude: 91.8933, price: "₹52 L" },
+  { city: "Imphal", latitude: 24.8170, longitude: 93.9368, price: "₹42 L" },
+  { city: "Aizawl", latitude: 23.7271, longitude: 92.7176, price: "₹38 L" },
+  { city: "Dhanbad", latitude: 23.8103, longitude: 86.4312, price: "₹45 L" },
+  { city: "Ranchi", latitude: 23.3441, longitude: 85.3096, price: "₹58 L" },
+  { city: "Kolkata", latitude: 22.5726, longitude: 88.3639, price: "₹1.6 Cr" },
+  { city: "Bhubaneswar", latitude: 20.2961, longitude: 85.8245, price: "₹68 L" },
+  { city: "Raipur", latitude: 21.2514, longitude: 81.6296, price: "₹48 L" },
+  { city: "Jabalpur", latitude: 23.1815, longitude: 79.9864, price: "₹52 L" },
+  { city: "Indore", latitude: 22.7196, longitude: 75.8577, price: "₹72 L" },
+  { city: "Bhopal", latitude: 23.2599, longitude: 77.4126, price: "₹62 L" },
+  { city: "Ahmedabad", latitude: 23.0225, longitude: 72.5714, price: "₹1.1 Cr" },
+  { city: "Surat", latitude: 21.1702, longitude: 72.8311, price: "₹78 L" },
+  { city: "Mumbai", latitude: 19.0760, longitude: 72.8777, price: "₹3.1 Cr" },
+  { city: "Pune", latitude: 18.5204, longitude: 73.8567, price: "₹1.4 Cr" },
+  { city: "Nagpur", latitude: 21.1458, longitude: 79.0882, price: "₹65 L" },
+  { city: "Panaji", latitude: 15.4909, longitude: 73.8278, price: "₹92 L" },
+  { city: "Hyderabad", latitude: 17.3850, longitude: 78.4867, price: "₹1.8 Cr" },
+  { city: "Bengaluru", latitude: 12.9716, longitude: 77.5946, price: "₹1.9 Cr" },
+  { city: "Chennai", latitude: 13.0827, longitude: 80.2707, price: "₹1.6 Cr" },
+  { city: "Madurai", latitude: 9.9252, longitude: 78.1198, price: "₹48 L" },
+  { city: "Kochi", latitude: 9.9312, longitude: 76.2673, price: "₹85 L" },
 ];
 
 function toPixel(latitude: number, longitude: number) {
@@ -35,45 +63,6 @@ function toPixel(latitude: number, longitude: number) {
     MIN_Y * 256;
   return { x, y };
 }
-
-function insideIndia(lat: number, lng: number) {
-  let inside = false;
-  for (let i = 0, j = INDIA_OUTLINE.length - 1; i < INDIA_OUTLINE.length; j = i++) {
-    const [yi, xi] = INDIA_OUTLINE[i];
-    const [yj, xj] = INDIA_OUTLINE[j];
-    if (yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) {
-      inside = !inside;
-    }
-  }
-  return inside;
-}
-
-/** Stable seeded scatter so the demo pins stay put across re-renders. */
-function makeDemoPins(count: number) {
-  let seed = 20261209;
-  const random = () => {
-    seed = (seed * 1664525 + 1013904223) % 4294967296;
-    return seed / 4294967296;
-  };
-  const pins: { latitude: number; longitude: number }[] = [];
-  let attempts = 0;
-  while (pins.length < count && attempts < 2000) {
-    attempts += 1;
-    const latitude = 8 + random() * 27;
-    const longitude = 68 + random() * 29;
-    if (insideIndia(latitude, longitude)) pins.push({ latitude, longitude });
-  }
-  return pins;
-}
-
-const DEMO_PINS = makeDemoPins(36);
-
-/** Price labels in lakhs / crores for the red price-tag pins. */
-const PRICE_LABELS = [
-  "₹45 L", "₹1.2 Cr", "₹68 L", "₹35 L", "₹2.4 Cr", "₹85 L",
-  "₹62 L", "₹48 L", "₹1.1 Cr", "₹55 L", "₹38 L", "₹92 L",
-  "₹1.6 Cr", "₹72 L", "₹42 L", "₹1.9 Cr", "₹58 L", "₹3.1 Cr",
-];
 
 const screen = Dimensions.get("window");
 const fit = Math.max(screen.width / IMAGE_SIZE, screen.height / IMAGE_SIZE);
@@ -97,16 +86,14 @@ export function IndiaStaticMap({ opacity }: { opacity: Animated.Value }) {
         const p = toPixel(pin.latitude, pin.longitude);
         return (
           <View
-            key={`demo-${index}`}
+            key={`${pin.city}-${index}`}
             style={[
               styles.pinAnchor,
               { left: offsetX + p.x - 60, top: offsetY + p.y - 36 },
             ]}
           >
             <View style={styles.pricePin}>
-              <Text style={styles.pricePinText}>
-                {PRICE_LABELS[index % PRICE_LABELS.length]}
-              </Text>
+              <Text style={styles.pricePinText}>{pin.price}</Text>
             </View>
             <View style={styles.pricePinCaret} />
           </View>
