@@ -16,6 +16,7 @@ import {
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
+import * as ImageManipulator from "expo-image-manipulator";
 import MapView, { Marker, Polygon, Polyline } from "react-native-maps";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import {
@@ -199,14 +200,39 @@ function propertyToForm(property: Property): PropertyForm {
   };
 }
 
-function assetToImage(asset: ImagePicker.ImagePickerAsset, index: number): PropertyImage {
-  return {
-    id: asset.assetId ?? `pick-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 6)}`,
-    uri: asset.uri,
-    fileName: asset.fileName,
-    mimeType: asset.mimeType,
-    base64: asset.base64,
-  };
+/**
+ * Normalise any picked photo (HEIC/HEIF, GIF, BMP, TIFF, AVIF, WebP, PNG, JPEG)
+ * into a universally displayable JPEG before upload. This lets sellers attach
+ * whatever format their phone produces without server-side conversion.
+ */
+async function assetToImage(
+  asset: ImagePicker.ImagePickerAsset,
+  index: number
+): Promise<PropertyImage> {
+  const id =
+    asset.assetId ?? `pick-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 6)}`;
+  try {
+    const normalised = await ImageManipulator.manipulateAsync(
+      asset.uri,
+      [],
+      { compress: 0.82, format: ImageManipulator.SaveFormat.JPEG, base64: true }
+    );
+    return {
+      id,
+      uri: normalised.uri,
+      fileName: asset.fileName,
+      mimeType: "image/jpeg",
+      base64: normalised.base64 ?? asset.base64,
+    };
+  } catch {
+    return {
+      id,
+      uri: asset.uri,
+      fileName: asset.fileName,
+      mimeType: asset.mimeType,
+      base64: asset.base64,
+    };
+  }
 }
 
 export function ListPropertyScreen({ navigation, route }: Props) {
@@ -393,15 +419,15 @@ export function ListPropertyScreen({ navigation, route }: Props) {
     );
   };
 
-  const addImages = (assets: ImagePicker.ImagePickerAsset[]) => {
+  const addImages = async (assets: ImagePicker.ImagePickerAsset[]) => {
     const remaining = Math.max(0, 6 - form.images.length);
     if (remaining === 0) {
       showToast("You can add up to 6 photos.", "info");
       return;
     }
-    const nextImages = assets
-      .slice(0, remaining)
-      .map((asset, index) => assetToImage(asset, index));
+    const nextImages = await Promise.all(
+      assets.slice(0, remaining).map((asset, index) => assetToImage(asset, index))
+    );
     setForm((current) => ({ ...current, images: [...current.images, ...nextImages] }));
     clearError("images");
   };
@@ -424,7 +450,7 @@ export function ListPropertyScreen({ navigation, route }: Props) {
         base64: true,
         exif: false,
       });
-      if (!result.canceled) addImages(result.assets);
+      if (!result.canceled) void addImages(result.assets);
     } catch {
       showToast("Could not open your photo library.", "error");
     }
@@ -446,7 +472,7 @@ export function ListPropertyScreen({ navigation, route }: Props) {
         base64: true,
         exif: false,
       });
-      if (!result.canceled) addImages(result.assets);
+      if (!result.canceled) void addImages(result.assets);
     } catch {
       showToast("Could not open the camera.", "error");
     }

@@ -104,7 +104,7 @@ function IntroPin({ delay, opacity }: { delay: number; opacity: Animated.Value }
   return (
     <Animated.View style={[styles.introPinWrap, { opacity, transform: [{ scale }] }]}>
       <View style={styles.introPinRing} />
-      <View style={styles.introPinCore} />
+      <Text style={styles.introPinEmoji}>📍</Text>
     </Animated.View>
   );
 }
@@ -418,24 +418,10 @@ export function ExploreScreen({ navigation, route }: Props) {
                   anchor={{ x: 0.5, y: 1 }}
                   tracksViewChanges={false}
                 >
-                  {/* The tag is static and fully opaque from the first render.
-                      An animated opacity here is captured stale by react-native-maps
-                      (the pin only refreshed after a tap re-snapshot). */}
+                  {/* Static 📍 location pointer; price stays in the detail sheet. */}
                   <View pointerEvents="none">
-                    <View style={styles.pinWrap}>
-                      <View style={[styles.pin, own && styles.pinOwn]}>
-                        <Text style={[styles.pinText, own && styles.pinOwnText]}>
-                          {own
-                            ? `${formatShortPrice(property.price)} · ${
-                                property.status === "draft" ? "Draft" : "Pending"
-                              }`
-                            : formatShortPrice(property.price)}
-                        </Text>
-                        {property.listing_type === "rent" ? (
-                          <Text style={styles.pinRent}>/mo</Text>
-                        ) : null}
-                      </View>
-                      <View style={[styles.pinCaret, own && styles.pinCaretOwn]} />
+                    <View style={[styles.pinBadge, own && styles.pinBadgeOwn]}>
+                      <Text style={styles.pinEmoji}>📍</Text>
                     </View>
                   </View>
                 </Marker>
@@ -497,7 +483,7 @@ export function ExploreScreen({ navigation, route }: Props) {
           ) : null}
           <Animated.View style={[styles.introCaption, { opacity: globeOpacity }]}>
             <Text style={styles.introCaptionText}>EXPLORE INDIA</Text>
-            <Text style={styles.introCaptionSub}>Finding properties near you… · v17</Text>
+            <Text style={styles.introCaptionSub}>Finding properties near you… · v18</Text>
           </Animated.View>
           <Pressable
             onPress={finishIntro}
@@ -794,27 +780,26 @@ const styles = StyleSheet.create({
     color: colors.white,
   },
   introPinWrap: {
-    width: 34,
-    height: 34,
+    width: 40,
+    height: 40,
     alignItems: "center",
     justifyContent: "center",
   },
-  introPinCore: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: "#E5484D",
-    borderWidth: 2,
-    borderColor: colors.white,
-    ...shadow.raised,
+  introPinEmoji: {
+    fontSize: 30,
+    lineHeight: 34,
+    textShadowColor: "rgba(0,0,0,0.45)",
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 4,
   },
   introPinRing: {
     position: "absolute",
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     borderWidth: 1.5,
-    borderColor: "rgba(229,72,77,0.55)",
+    borderColor: "rgba(255,255,255,0.75)",
+    backgroundColor: "rgba(255,255,255,0.18)",
   },
   top: {
     position: "absolute",
@@ -888,56 +873,28 @@ const styles = StyleSheet.create({
   controlActive: {
     backgroundColor: "#E5484D",
   },
-  pinWrap: {
-    alignItems: "center",
-  },
-  pin: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    gap: 1,
-    backgroundColor: "#E5484D",
-    borderRadius: 9,
+  pinBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "rgba(255,255,255,0.92)",
     borderWidth: 1.5,
-    borderColor: "#FFFFFF",
-    paddingHorizontal: 8,
-    paddingVertical: 5,
+    borderColor: "rgba(255,255,255,0.95)",
+    alignItems: "center",
+    justifyContent: "center",
     shadowColor: "#000",
-    shadowOpacity: 0.18,
+    shadowOpacity: 0.22,
     shadowRadius: 5,
     shadowOffset: { width: 0, height: 3 },
     elevation: 4,
   },
-  pinOwn: {
+  pinBadgeOwn: {
     backgroundColor: colors.goldSoft,
     borderColor: colors.goldDeep,
   },
-  pinOwnText: {
-    color: colors.goldDeep,
-  },
-  pinText: {
-    fontSize: 11,
-    fontWeight: "900",
-    color: colors.white,
-    letterSpacing: -0.2,
-  },
-  pinRent: {
-    fontSize: 7.5,
-    fontWeight: "700",
-    color: colors.white,
-  },
-  pinCaret: {
-    width: 0,
-    height: 0,
-    borderLeftWidth: 5,
-    borderRightWidth: 5,
-    borderTopWidth: 6,
-    borderLeftColor: "transparent",
-    borderRightColor: "transparent",
-    borderTopColor: "#E5484D",
-    marginTop: -1,
-  },
-  pinCaretOwn: {
-    borderTopColor: colors.goldSoft,
+  pinEmoji: {
+    fontSize: 27,
+    lineHeight: 30,
   },
   emptyOverlay: {
     position: "absolute",

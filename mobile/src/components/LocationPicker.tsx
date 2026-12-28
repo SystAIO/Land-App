@@ -153,6 +153,8 @@ export function LocationPicker({
 }: Props) {
   const mapRef = useRef<MapView | null>(null);
   const lastSearchAt = useRef(0);
+  const lastReverseAt = useRef(0);
+  const lastSearchCoord = useRef<{ lat: number; lng: number } | null>(null);
   const [satellite, setSatellite] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<NominatimResult[]>([]);
@@ -187,6 +189,79 @@ export function LocationPicker({
     if (centre) onPinChangeRef.current(centre.latitude, centre.longitude);
   }, [boundary]);
 
+  const placeFromAddress = useCallback(
+    (address: NominatimAddress, displayName?: string): PickedPlace => {
+      const street = [address.house_number, address.road, address.neighbourhood]
+        .filter(Boolean)
+        .join(", ");
+      const locality =
+        address.suburb ??
+        address.neighbourhood ??
+        address.village ??
+        address.town ??
+        address.city_district ??
+        address.city ??
+        "";
+      const city = address.city ?? address.town ?? address.village ?? address.county ?? "";
+      return {
+        address: street || displayName?.split(",").slice(0, 2).join(", ") || "",
+        locality,
+        city,
+        state: address.state ?? "",
+        pincode: address.postcode?.replace(/\D/g, "").slice(0, 6) ?? "",
+      };
+    },
+    []
+  );
+
+  const reverseGeocode = useCallback(
+    async (lat: number, lng: number) => {
+      const chosen = lastSearchCoord.current;
+      if (chosen && Math.abs(chosen.lat - lat) < 0.0005 && Math.abs(chosen.lng - lng) < 0.0005) {
+        return;
+      }
+      const sinceLast = Date.now() - lastReverseAt.current;
+      if (sinceLast < 1200) return;
+      lastReverseAt.current = Date.now();
+      try {
+        const response = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=18&countrycodes=in&accept-language=en&lat=${lat.toFixed(
+            6
+          )}&lon=${lng.toFixed(6)}`,
+          {
+            headers: {
+              "User-Agent": "SystIO-Land/1.0 (contact@systio.land)",
+              Referer: "https://systio.land/",
+              "Accept-Language": "en",
+            },
+          }
+        );
+        if (!response.ok) return;
+        const data = (await response.json()) as {
+          address?: NominatimAddress;
+          display_name?: string;
+        };
+        if (data.address) {
+          onAddressFoundRef.current(placeFromAddress(data.address, data.display_name));
+        }
+      } catch {
+        // Offline or rate-limited: the user can always type the PIN code manually.
+      }
+    },
+    [placeFromAddress]
+  );
+
+  // Reverse-geocode the boundary centre to auto-fill PIN code, city and state.
+  useEffect(() => {
+    if (boundary.length < 3) return;
+    const centre = boundaryCentroid(boundary);
+    if (!centre) return;
+    const timer = setTimeout(() => {
+      void reverseGeocode(centre.latitude, centre.longitude);
+    }, 650);
+    return () => clearTimeout(timer);
+  }, [boundary, reverseGeocode]);
+
   const mapTapped = useCallback((lat: number, lng: number) => {
     setNotice(null);
     onBoundaryChangeRef.current([...boundary, { latitude: lat, longitude: lng }]);
@@ -214,12 +289,13 @@ export function LocationPicker({
         320
       );
       setNotice("Map centred on your location. Tap the four corners of your plot.");
+      void reverseGeocode(position.coords.latitude, position.coords.longitude);
     } catch {
       setNotice("Could not get your current location. Pan the map and tap the plot corners.");
     } finally {
       setLocating(false);
     }
-  }, []);
+  }, [reverseGeocode]);
 
   const searchPlace = async () => {
     const term = query.trim();
@@ -280,29 +356,11 @@ export function LocationPicker({
   const chooseResult = (result: NominatimResult) => {
     const lat = Number(result.lat);
     const lng = Number(result.lon);
-    const address = result.address ?? {};
-    const street = [address.house_number, address.road, address.neighbourhood]
-      .filter(Boolean)
-      .join(", ");
-    const locality =
-      address.suburb ??
-      address.neighbourhood ??
-      address.village ??
-      address.town ??
-      address.city_district ??
-      address.city ??
-      "";
-    const city = address.city ?? address.town ?? address.village ?? address.county ?? "";
+    lastSearchCoord.current = { lat, lng };
     setQuery(result.display_name.split(",").slice(0, 2).join(", "));
     setResults([]);
     setNotice(null);
-    onAddressFoundRef.current({
-      address: street || result.display_name.split(",").slice(0, 2).join(", "),
-      locality,
-      city,
-      state: address.state ?? "",
-      pincode: address.postcode ?? "",
-    });
+    onAddressFoundRef.current(placeFromAddress(result.address ?? {}, result.display_name));
     mapRef.current?.animateToRegion(
       { latitude: lat, longitude: lng, latitudeDelta: 0.012, longitudeDelta: 0.012 },
       320

@@ -13,10 +13,34 @@ export const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(process.cwd(), 'up
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 const MAX_BYTES = 12 * 1024 * 1024;
+/** All common image formats are identified by magic bytes, not the claimed MIME label. */
 const ALLOWED = [
   { ext: 'jpg', mime: 'image/jpeg', matches: (b: Buffer) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
   { ext: 'png', mime: 'image/png', matches: (b: Buffer) => b.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47])) },
   { ext: 'webp', mime: 'image/webp', matches: (b: Buffer) => b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP' },
+  { ext: 'gif', mime: 'image/gif', matches: (b: Buffer) => /^GIF8[79]a/.test(b.toString('ascii', 0, 6)) },
+  { ext: 'bmp', mime: 'image/bmp', matches: (b: Buffer) => b.toString('ascii', 0, 2) === 'BM' },
+  {
+    ext: 'tiff',
+    mime: 'image/tiff',
+    matches: (b: Buffer) =>
+      b.subarray(0, 4).equals(Buffer.from([0x49, 0x49, 0x2a, 0x00])) ||
+      b.subarray(0, 4).equals(Buffer.from([0x4d, 0x4d, 0x00, 0x2a])),
+  },
+  {
+    ext: 'heic',
+    mime: 'image/heic',
+    matches: (b: Buffer) =>
+      b.toString('ascii', 4, 8) === 'ftyp' &&
+      ['heic', 'heix', 'hevc', 'hevx', 'mif1', 'msf1'].includes(b.toString('ascii', 8, 12)),
+  },
+  {
+    ext: 'avif',
+    mime: 'image/avif',
+    matches: (b: Buffer) =>
+      b.toString('ascii', 4, 8) === 'ftyp' &&
+      ['avif', 'avis'].includes(b.toString('ascii', 8, 12)),
+  },
 ];
 
 function publicBase(req: Request): string {
@@ -42,10 +66,13 @@ export const uploadImage = asyncHandler(async (req: AuthedRequest, res: Response
     return res.status(400).json({ error: 'Image must be smaller than 12 MB.' });
   }
 
-  const claimed = typeof mimeType === 'string' ? mimeType : '';
-  const type = ALLOWED.find((item) => item.mime === claimed && item.matches(buffer));
+  const claimed = typeof mimeType === 'string' ? mimeType.trim().toLowerCase() : '';
+  if (claimed && !claimed.startsWith('image/')) {
+    return res.status(400).json({ error: 'Only image files are supported.' });
+  }
+  const type = ALLOWED.find((item) => item.matches(buffer));
   if (!type) {
-    return res.status(400).json({ error: 'Only JPEG, PNG and WebP photos are supported.' });
+    return res.status(400).json({ error: 'Unsupported image format.' });
   }
 
   const filename = `${String(req.user!.id).slice(0, 8)}-${Date.now()}-${crypto
