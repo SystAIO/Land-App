@@ -35,23 +35,23 @@ const DEMO_PINS = [
   { city: "Aizawl", latitude: 23.7271, longitude: 92.7176, price: "₹38 L" },
   { city: "Dhanbad", latitude: 23.8103, longitude: 86.4312, price: "₹45 L" },
   { city: "Ranchi", latitude: 23.3441, longitude: 85.3096, price: "₹58 L" },
-  { city: "Kolkata", latitude: 22.5726, longitude: 88.3639, price: "₹1.6 Cr" },
-  { city: "Bhubaneswar", latitude: 20.2961, longitude: 85.8245, price: "₹68 L" },
+  { city: "Kolkata", latitude: 22.5726, longitude: 88.3639, price: "₹1.6 Cr", dx: -14 },
+  { city: "Bhubaneswar", latitude: 20.2961, longitude: 85.8245, price: "₹68 L", dx: -8 },
   { city: "Raipur", latitude: 21.2514, longitude: 81.6296, price: "₹48 L" },
   { city: "Jabalpur", latitude: 23.1815, longitude: 79.9864, price: "₹52 L" },
   { city: "Indore", latitude: 22.7196, longitude: 75.8577, price: "₹72 L" },
   { city: "Bhopal", latitude: 23.2599, longitude: 77.4126, price: "₹62 L" },
-  { city: "Ahmedabad", latitude: 23.0225, longitude: 72.5714, price: "₹1.1 Cr" },
-  { city: "Surat", latitude: 21.1702, longitude: 72.8311, price: "₹78 L" },
-  { city: "Mumbai", latitude: 19.0760, longitude: 72.8777, price: "₹3.1 Cr" },
+  { city: "Ahmedabad", latitude: 23.0225, longitude: 72.5714, price: "₹1.1 Cr", dx: 8 },
+  { city: "Surat", latitude: 21.1702, longitude: 72.8311, price: "₹78 L", dx: 8 },
+  { city: "Mumbai", latitude: 19.0760, longitude: 72.8777, price: "₹3.1 Cr", dx: 12 },
   { city: "Pune", latitude: 18.5204, longitude: 73.8567, price: "₹1.4 Cr" },
   { city: "Nagpur", latitude: 21.1458, longitude: 79.0882, price: "₹65 L" },
-  { city: "Panaji", latitude: 15.4909, longitude: 73.8278, price: "₹92 L" },
+  { city: "Panaji", latitude: 15.4909, longitude: 73.8278, price: "₹92 L", dx: 10 },
   { city: "Hyderabad", latitude: 17.3850, longitude: 78.4867, price: "₹1.8 Cr" },
   { city: "Bengaluru", latitude: 12.9716, longitude: 77.5946, price: "₹1.9 Cr" },
-  { city: "Chennai", latitude: 13.0827, longitude: 80.2707, price: "₹1.6 Cr" },
+  { city: "Chennai", latitude: 13.0827, longitude: 80.2707, price: "₹1.6 Cr", dx: -10 },
   { city: "Madurai", latitude: 9.9252, longitude: 78.1198, price: "₹48 L" },
-  { city: "Kochi", latitude: 9.9312, longitude: 76.2673, price: "₹85 L" },
+  { city: "Kochi", latitude: 9.9312, longitude: 76.2673, price: "₹85 L", dx: 10 },
 ];
 
 function toPixel(latitude: number, longitude: number) {
@@ -90,7 +90,7 @@ export function IndiaStaticMap({ opacity }: { opacity: Animated.Value }) {
             style={[
               styles.pinAnchor,
               {
-                left: offsetX + p.x * fit - 55,
+                left: offsetX + (p.x + (pin.dx ?? 0)) * fit - 55,
                 top: offsetY + p.y * fit - 46,
               },
             ]}
