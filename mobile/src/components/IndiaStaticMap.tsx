@@ -91,17 +91,14 @@ export function IndiaStaticMap({ opacity }: { opacity: Animated.Value }) {
               styles.pinAnchor,
               {
                 left: offsetX + p.x * fit - 55,
-                top: offsetY + p.y * fit - 44,
+                top: offsetY + p.y * fit - 46,
               },
             ]}
           >
             <View style={styles.pricePill}>
               <Text style={styles.pricePillText}>{pin.price}</Text>
             </View>
-            <View style={styles.pinHead}>
-              <View style={styles.pinDot} />
-            </View>
-            <View style={styles.pinTip} />
+            <Text style={styles.locationPin}>📍</Text>
           </View>
         );
       })}
@@ -141,32 +138,10 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     letterSpacing: -0.2,
   },
-  pinHead: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: "#E5484D",
-    borderWidth: 1.5,
-    borderColor: "#FFFFFF",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  pinDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: "#FFFFFF",
-  },
-  pinTip: {
-    width: 0,
-    height: 0,
-    borderLeftWidth: 5,
-    borderRightWidth: 5,
-    borderTopWidth: 7,
-    borderLeftColor: "transparent",
-    borderRightColor: "transparent",
-    borderTopColor: "#E5484D",
-    marginTop: -2,
+  /** Same pin as the 📍 corner markers in List a Property → Location. */
+  locationPin: {
+    fontSize: 26,
+    lineHeight: 26,
   },
   caption: { position: "absolute", left: 0, right: 0, alignItems: "center" },
   captionMain: {
